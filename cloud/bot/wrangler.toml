@@ -7,6 +7,7 @@ workers_dev = true
 ADMIN_IDS = "400256026"
 APP_URL = "https://alexearthengine.github.io/used-goods-finder/"
 BOT_USERNAME = "UsedGoodsETBot"
+WORKER_URL = "https://used-goods-bot.alexander-d71.workers.dev"
 
 [[d1_databases]]
 binding = "DB"
@@ -18,3 +19,6 @@ binding = "PHOTOS"
 id = "39d5eae4bc8749048c4957a44a85cf25"
 
 # secrets (wrangler secret put): BOT_TOKEN, WEBHOOK_SECRET
+
+[triggers]
+crons = ["*/15 * * * *"]   # price alerts: check for new channel listings

@@ -2,6 +2,7 @@
 // Sell flow: photos -> item -> category -> price -> area -> location (optional) -> phone -> preview -> submit
 // Admin approves/rejects; approved listings are served at /api/listings (+ /img/<key>) for the Mini App.
 import { S, CAT_IDS, SUB_EN } from "./strings.js";
+import { alertsApi, checkChannel, matchAndNotify, startAlert, listAlerts, onAlertText, onAlertCallback } from "./alerts.js";
 
 const MAX_PHOTOS = 5;
 const MAX_ACTIVE = 10;
@@ -19,6 +20,7 @@ export default {
         return new Response("ok"); // always 200 so Telegram doesn't retry forever
       }
       if (url.pathname === "/api/listings") return listingsApi(env, url);
+      if (url.pathname === "/api/alerts") return alertsApi(req, env);
       if (url.pathname.startsWith("/img/")) return image(env, url.pathname.slice(5), ctx, req);
       if (url.pathname === "/") return new Response("Used Goods bot is running.");
       return new Response("Not found", { status: 404 });
@@ -27,10 +29,13 @@ export default {
       return new Response("error", { status: 500 });
     }
   },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkChannel(env).catch((e) => console.error("cron", e.stack || e)));
+  },
 };
 
 // ---------------- Telegram API ----------------
-async function tg(env, method, body) {
+export async function tg(env, method, body) {
   const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
@@ -38,42 +43,42 @@ async function tg(env, method, body) {
   if (!j.ok) console.warn(method, j.description);
   return j;
 }
-const send = (env, chat_id, text, reply_markup) => tg(env, "sendMessage", { chat_id, text, reply_markup, disable_web_page_preview: true });
-const ikb = (rows) => ({ inline_keyboard: rows });
-const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_keyboard: true });
+export const send = (env, chat_id, text, reply_markup) => tg(env, "sendMessage", { chat_id, text, reply_markup, disable_web_page_preview: true });
+export const ikb = (rows) => ({ inline_keyboard: rows });
+export const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_keyboard: true });
 const NO_KB = { remove_keyboard: true };
 
 // ---------------- helpers ----------------
 const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 const isAdmin = (env, id) => env.ADMIN_IDS.split(",").map((x) => +x.trim()).includes(id);
 
-async function langOf(env, user) {
+export async function langOf(env, user) {
   const r = await env.DB.prepare("SELECT lang FROM langs WHERE user_id=?").bind(user.id).first();
   if (r) return r.lang;
   return (user.language_code || "").startsWith("am") ? "am" : "en";
 }
-async function langById(env, id) {
+export async function langById(env, id) {
   const r = await env.DB.prepare("SELECT lang FROM langs WHERE user_id=?").bind(id).first();
   return S[r ? r.lang : "en"];
 }
 const setLang = (env, id, lang) =>
   env.DB.prepare("INSERT INTO langs(user_id,lang) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET lang=excluded.lang").bind(id, lang).run();
 
-async function getSession(env, uid) {
+export async function getSession(env, uid) {
   const r = await env.DB.prepare("SELECT state,data,updated FROM sessions WHERE user_id=?").bind(uid).first();
   if (!r || Date.now() / 1000 - r.updated > SESSION_TTL) return null;
   return { state: r.state, data: JSON.parse(r.data) };
 }
-const setSession = (env, uid, state, data) =>
+export const setSession = (env, uid, state, data) =>
   env.DB.prepare("INSERT INTO sessions(user_id,state,data,updated) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET state=excluded.state,data=excluded.data,updated=excluded.updated")
     .bind(uid, state, JSON.stringify(data), Math.floor(Date.now() / 1000)).run();
-const clearSession = (env, uid) => env.DB.batch([
+export const clearSession = (env, uid) => env.DB.batch([
   env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(uid),
   env.DB.prepare("DELETE FROM pending_photos WHERE user_id=?").bind(uid),
 ]);
 
 const MULT = { "ሺ": 1000, "ሺህ": 1000, k: 1000, K: 1000, "ሚሊዮን": 1e6 };
-function parsePrice(s) {
+export function parsePrice(s) {
   const m = /(\d[\d,]*(?:\.\d+)?)\s*(ሺህ|ሺ|ሚሊዮን|k|K)?/.exec(s || "");
   if (!m) return null;
   const v = parseFloat(m[1].replace(/,/g, "")) * (MULT[m[2]] || 1);
@@ -96,9 +101,9 @@ function caption(x, T, status = true) {
 }
 const rowToListing = (r) => ({ ...r, phones: JSON.parse(r.phones), loc: r.loc ? JSON.parse(r.loc) : null,
   photo_ids: JSON.parse(r.photo_ids), photo_keys: JSON.parse(r.photo_keys) });
-const mainMenu = (env, T) => ikb([[{ text: T.browse, web_app: { url: env.APP_URL } }],
+export const mainMenu = (env, T) => ikb([[{ text: T.browse, web_app: { url: env.APP_URL } }],
   [{ text: T.sell, callback_data: "sell" }, { text: T.mine, callback_data: "mine" }],
-  [{ text: T.langbtn, callback_data: "lang" }]]);
+  [{ text: T.alerts_btn, callback_data: "alerts" }, { text: T.langbtn, callback_data: "lang" }]]);
 
 // ---------------- update router ----------------
 async function handleUpdate(u, env, ctx) {
@@ -119,11 +124,14 @@ async function handleUpdate(u, env, ctx) {
       if (mm && mm[1] === "sell") return sellStart(env, user, m.chat.id, T2);
       await clearSession(env, user.id);
       if (mm && mm[1] === "mine") return myListings(env, user, m.chat.id, T2);
+      if (/^alerts?(_(en|am))?$/.test(arg)) { if (arg.includes("_")) await setLang(env, user.id, arg.split("_")[1]); return listAlerts(env, user, m.chat.id, S[await langOf(env, user)]); }
       return send(env, m.chat.id, T2.welcome, mainMenu(env, T2));
     }
     if (c === "/sell") return sellStart(env, user, m.chat.id, T);
     if (c === "/mylistings") { await clearSession(env, user.id); return myListings(env, user, m.chat.id, T); }
     if (c === "/language") return toggleLang(env, user, m.chat.id);
+    if (c === "/alert") return startAlert(env, user, m.chat.id, T);
+    if (c === "/alerts") { await clearSession(env, user.id); return listAlerts(env, user, m.chat.id, T); }
     if (c === "/cancel") return cancel(env, user, m.chat.id, T);
   }
 
@@ -131,6 +139,7 @@ async function handleUpdate(u, env, ctx) {
   if (!s) return send(env, m.chat.id, T.welcome, mainMenu(env, T));
   const d = s.data;
   const chat = m.chat.id;
+  if (s.state.startsWith("ALERT_") && (await onAlertText(env, user, chat, T, s, text))) return;
 
   switch (s.state) {
     case "PHOTOS": {
@@ -214,6 +223,7 @@ async function onCallback(q, env, ctx) {
   if (data === "lang") { await answer(); return toggleLang(env, user, chat); }
   if (data === "cancel") { await answer(); return cancel(env, user, chat, T); }
 
+  if (await onAlertCallback(env, q, T, answer)) return;
   let m;
   if ((m = /^(ok|no):(\d+)$/.exec(data))) return review(env, q, m[1], +m[2], answer);
   if ((m = /^(sold|del):(\d+)$/.exec(data))) return sellerAction(env, q, m[1], +m[2], T, answer);
@@ -314,6 +324,10 @@ async function review(env, q, act, uid, answer) {
   const TS = await langById(env, r.seller_id);
   await send(env, r.seller_id, TS[act === "ok" ? "approved" : "rejected"].replace("{id}", uid).replace("{item}", r.item),
     act === "ok" ? mainMenu(env, TS) : undefined);
+  if (act === "ok") {
+    const fresh = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first();
+    await matchAndNotify(env, [toPublic(fresh, env.WORKER_URL)], r.seller_id);
+  }
 }
 
 async function myListings(env, user, chat, T) {
@@ -341,17 +355,21 @@ async function sellerAction(env, q, act, uid, T, answer) {
 async function listingsApi(env, url) {
   const cutoff = new Date(Date.now() - MAX_AGE_DAYS * 864e5).toISOString().slice(0, 19).replace("T", " ");
   const rows = (await env.DB.prepare("SELECT * FROM listings WHERE status='approved' AND date_utc>=? ORDER BY date_utc DESC").bind(cutoff).all()).results;
-  const base = url.origin;
-  const listings = rows.map(rowToListing).map((r) => ({
+  const listings = rows.map((r) => toPublic(r, url.origin));
+  return new Response(JSON.stringify({ count: listings.length, listings }), {
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "public, max-age=30" },
+  });
+}
+
+function toPublic(row, base) {
+  const r = rowToListing(row);
+  return {
     id: "u" + r.uid, date: r.date_utc, item: r.item, price: r.price, old_price: null, discount_pct: null,
     area: r.area, code: "U-" + r.uid, cat: r.cat, sub: SUB_EN[r.cat] || "Other", repost: false,
     phones: r.phones, handle: r.handle, views: null, source: "user", link: null,
     loc: r.loc ? [+r.loc[0].toFixed(3), +r.loc[1].toFixed(3)] : null, // ~100 m, protects sellers' exact address
     photos: r.photo_keys.map((k) => `${base}/img/${k}`),
-  }));
-  return new Response(JSON.stringify({ count: listings.length, listings }), {
-    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "public, max-age=30" },
-  });
+  };
 }
 
 async function image(env, key, ctx, req) {

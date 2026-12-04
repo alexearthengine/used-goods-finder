@@ -1,7 +1,7 @@
-// generated from sell_bot.py S dict (keep in sync)
+// Bot strings (EN/AM). Source of truth since the move to Workers.
 export const S = {
  "en": {
-  "welcome": "Welcome to Used Goods Finder!\n\n• Browse used items for sale in Addis Ababa\n• Sell your own item: send photos + price, we review and publish it\n\nCommands: /sell  /mylistings  /language  /cancel",
+  "welcome": "Welcome to Used Goods Finder!\n\n• Browse used items for sale in Addis Ababa\n• Sell your own item: send photos + price, we review and publish it\n\n• 🔔 Price alerts: get a message when an item you want is posted\n\nCommands: /sell  /mylistings  /alert  /alerts  /language",
   "browse": "🛍 Browse items",
   "sell": "➕ Sell an item",
   "mine": "📋 My listings",
@@ -62,10 +62,29 @@ export const S = {
    "kids": "🧸 Kids",
    "fashion": "👗 Fashion & beauty",
    "other": "📦 Other"
-  }
+  },
+  "alerts_btn": "🔔 Price alerts",
+  "new_alert": "➕ New alert",
+  "any_cat": "🔎 Any category",
+  "any_price": "any price",
+  "a1": "🔔 New price alert\nStep 1/3: Which category?",
+  "a2": "Step 2/3: Words to look for, e.g. Samsung A50 · fridge · ፍሪጅ · Bole\n(English and Amharic both match). Tap Skip to get the whole category.",
+  "a2_need": "With “Any category”, please type at least one word.",
+  "a2_long": "Please keep it under 80 characters.",
+  "a3": "Step 3/3: Maximum price in Birr (e.g. 20000 or 20 ሺ), or Skip.",
+  "skip": "Skip ⏭",
+  "saved": "✅ Price alert saved\n{desc}\n\nI'll message you as soon as a matching item is posted. Manage alerts with /alerts.",
+  "too_many_alerts": "You already have 10 alerts. Delete some with /alerts first.",
+  "alerts_none": "You have no price alerts yet.",
+  "alerts_title": "🔔 Your price alerts:",
+  "del_alert": "🗑 Delete alert",
+  "alert_deleted": "Alert deleted",
+  "hit": "🔔 New item matches your alert!",
+  "your_alert": "Your alert",
+  "open_app": "🛍 Open in app"
  },
  "am": {
-  "welcome": "እንኳን ወደ ያገለገሉ እቃዎች መፈለጊያ በደህና መጡ!\n\n• በአዲስ አበባ የሚሸጡ ያገለገሉ እቃዎችን ይመልከቱ\n• የራስዎን እቃ ይሽጡ፦ ፎቶ እና ዋጋ ይላኩ፣ ገምግመን እንለጥፋለን\n\nትዕዛዞች፦ /sell  /mylistings  /language  /cancel",
+  "welcome": "እንኳን ወደ ያገለገሉ እቃዎች መፈለጊያ በደህና መጡ!\n\n• በአዲስ አበባ የሚሸጡ ያገለገሉ እቃዎችን ይመልከቱ\n• የራስዎን እቃ ይሽጡ፦ ፎቶ እና ዋጋ ይላኩ፣ ገምግመን እንለጥፋለን\n\n• 🔔 የዋጋ ማሳወቂያ፦ የሚፈልጉት እቃ ሲለጠፍ መልዕክት ይደርስዎታል\n\nትዕዛዞች፦ /sell  /mylistings  /alert  /alerts  /language",
   "browse": "🛍 እቃዎችን ይመልከቱ",
   "sell": "➕ እቃ ይሽጡ",
   "mine": "📋 የእኔ እቃዎች",
@@ -126,7 +145,26 @@ export const S = {
    "kids": "🧸 የልጆች",
    "fashion": "👗 ፋሽን እና ውበት",
    "other": "📦 ሌሎች"
-  }
+  },
+  "alerts_btn": "🔔 የዋጋ ማሳወቂያ",
+  "new_alert": "➕ አዲስ ማሳወቂያ",
+  "any_cat": "🔎 ማንኛውም ምድብ",
+  "any_price": "ማንኛውም ዋጋ",
+  "a1": "🔔 አዲስ የዋጋ ማሳወቂያ\nደረጃ 1/3፦ የትኛው ምድብ?",
+  "a2": "ደረጃ 2/3፦ የሚፈልጉትን ቃል ይጻፉ፣ ለምሳሌ Samsung A50 · ፍሪጅ · fridge · ቦሌ\n(አማርኛም እንግሊዝኛም ይሰራሉ)። ሙሉ ምድቡን ለማግኘት «ዝለል» ይጫኑ።",
+  "a2_need": "«ማንኛውም ምድብ» ከመረጡ ቢያንስ አንድ ቃል ይጻፉ።",
+  "a2_long": "እባክዎ ከ80 ፊደል በታች ያድርጉት።",
+  "a3": "ደረጃ 3/3፦ ከፍተኛ ዋጋ በብር (ለምሳሌ 20000 ወይም 20 ሺ)፣ ወይም «ዝለል»።",
+  "skip": "ዝለል ⏭",
+  "saved": "✅ የዋጋ ማሳወቂያ ተቀምጧል\n{desc}\n\nተዛማጅ እቃ እንደተለጠፈ መልዕክት እልክልዎታለሁ። ማሳወቂያዎችን በ /alerts ያስተዳድሩ።",
+  "too_many_alerts": "አሁን 10 ማሳወቂያዎች አሉዎት። መጀመሪያ በ /alerts የተወሰኑትን ያጥፉ።",
+  "alerts_none": "እስካሁን የዋጋ ማሳወቂያ የለዎትም።",
+  "alerts_title": "🔔 የእርስዎ የዋጋ ማሳወቂያዎች፦",
+  "del_alert": "🗑 ማሳወቂያ አጥፋ",
+  "alert_deleted": "ማሳወቂያው ጠፍቷል",
+  "hit": "🔔 ከማሳወቂያዎ ጋር የሚዛመድ አዲስ እቃ!",
+  "your_alert": "የእርስዎ ማሳወቂያ",
+  "open_app": "🛍 በመተግበሪያው ይክፈቱ"
  }
 };
 export const CAT_IDS = ["phones", "electronics", "computers", "appliances", "furniture", "kids", "fashion", "other"];

@@ -56,6 +56,7 @@
 
   // channel listings (static, rebuilt hourly) + seller listings (live from the bot's API)
   const API = "https://used-goods-bot.alexander-d71.workers.dev/api/listings";
+  const ALERT_API = "https://used-goods-bot.alexander-d71.workers.dev/api/alerts";
   Promise.all([
     fetch("data/listings.json", { cache: "no-cache" }).then((r) => r.json()),
     fetch(API).then((r) => r.json()).catch(() => ({ listings: [] })),
@@ -71,7 +72,9 @@
       buildAreas();
       applyLang();
       // deep link: #item-<id> (browser) or startapp=item-<id> (Telegram)
-      const start = (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || location.hash.slice(1);
+      // ?item=<id> comes from alert messages (Telegram uses the URL hash for its own data)
+      const qItem = new URLSearchParams(location.search).get("item");
+      const start = (qItem && "item-" + qItem) || (inTg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || location.hash.slice(1);
       const m = /^item-(u?\d+)$/.exec(start || "");
       if (m) { const x = state.all.find((y) => String(y.id) === m[1]); if (x) open(x); }
     })
@@ -121,8 +124,44 @@
     el.grid.innerHTML = "";
     el.count.textContent = T.count(list.length);
     el.empty.hidden = list.length > 0;
+    updateBell();
     more();
   }
+
+  // ---- price alert for the current search (category / words / max price)
+  const bell = $("bell");
+  const alertQuery = () => ({ cat: state.cat === "all" ? null : state.cat, q: el.q.value.trim(),
+    max: parseFloat(el.pmax.value) > 0 ? parseFloat(el.pmax.value) : null });
+  const saved = new Set();
+  function updateBell() {
+    const a = alertQuery();
+    const key = JSON.stringify(a);
+    bell.hidden = !(a.cat || a.q || a.max);
+    bell.classList.toggle("done", saved.has(key));
+    bell.querySelector("span").textContent = saved.has(key) ? T.bellDone : T.bell;
+  }
+  let toastT;
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3500);
+  }
+  bell.onclick = async () => {
+    const a = alertQuery();
+    const key = JSON.stringify(a);
+    if (saved.has(key)) return;
+    if (!(inTg && tg.initData)) { toast(T.alertOpenTg); return; }
+    haptic("medium");
+    bell.disabled = true;
+    try {
+      const r = await fetch(ALERT_API, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData: tg.initData, lang, ...a }) });
+      const j = await r.json();
+      if (j.ok) { saved.add(key); toast(T.alertSaved); try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} }
+      else toast(j.error === "limit" ? T.alertLimit : T.alertFail);
+    } catch (e) { toast(T.alertFail); }
+    bell.disabled = false;
+    updateBell();
+  };
 
   // ---- location: distance sort (only listings with a GPS point get a distance)
   const km = (a, b) => {

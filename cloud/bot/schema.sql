@@ -37,3 +37,22 @@ CREATE TABLE IF NOT EXISTS langs (
   user_id INTEGER PRIMARY KEY,
   lang TEXT NOT NULL
 );
+
+-- price alerts
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  cat TEXT,                 -- NULL = any category
+  keywords TEXT,            -- space-separated, all must match (with EN/AM synonyms)
+  max_price REAL,           -- NULL = any price
+  created TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_alerts_active ON alerts(active, user_id);
+CREATE TABLE IF NOT EXISTS alert_hits (
+  alert_id INTEGER NOT NULL,
+  listing_id TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  PRIMARY KEY (alert_id, listing_id)
+);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
