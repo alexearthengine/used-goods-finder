@@ -1,0 +1,367 @@
+// @UsedGoodsETBot on Cloudflare Workers (webhook). English / Amharic.
+// Sell flow: photos -> item -> category -> price -> area -> location (optional) -> phone -> preview -> submit
+// Admin approves/rejects; approved listings are served at /api/listings (+ /img/<key>) for the Mini App.
+import { S, CAT_IDS, SUB_EN } from "./strings.js";
+
+const MAX_PHOTOS = 5;
+const MAX_ACTIVE = 10;
+const SESSION_TTL = 30 * 60; // seconds
+const MAX_AGE_DAYS = 30;
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    try {
+      if (url.pathname === "/tg" && req.method === "POST") {
+        if (req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET) return new Response("no", { status: 403 });
+        const update = await req.json();
+        try { await handleUpdate(update, env, ctx); } catch (e) { console.error("update failed", e.stack || e); }
+        return new Response("ok"); // always 200 so Telegram doesn't retry forever
+      }
+      if (url.pathname === "/api/listings") return listingsApi(env, url);
+      if (url.pathname.startsWith("/img/")) return image(env, url.pathname.slice(5), ctx, req);
+      if (url.pathname === "/") return new Response("Used Goods bot is running.");
+      return new Response("Not found", { status: 404 });
+    } catch (e) {
+      console.error(e.stack || e);
+      return new Response("error", { status: 500 });
+    }
+  },
+};
+
+// ---------------- Telegram API ----------------
+async function tg(env, method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!j.ok) console.warn(method, j.description);
+  return j;
+}
+const send = (env, chat_id, text, reply_markup) => tg(env, "sendMessage", { chat_id, text, reply_markup, disable_web_page_preview: true });
+const ikb = (rows) => ({ inline_keyboard: rows });
+const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_keyboard: true });
+const NO_KB = { remove_keyboard: true };
+
+// ---------------- helpers ----------------
+const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+const isAdmin = (env, id) => env.ADMIN_IDS.split(",").map((x) => +x.trim()).includes(id);
+
+async function langOf(env, user) {
+  const r = await env.DB.prepare("SELECT lang FROM langs WHERE user_id=?").bind(user.id).first();
+  if (r) return r.lang;
+  return (user.language_code || "").startsWith("am") ? "am" : "en";
+}
+async function langById(env, id) {
+  const r = await env.DB.prepare("SELECT lang FROM langs WHERE user_id=?").bind(id).first();
+  return S[r ? r.lang : "en"];
+}
+const setLang = (env, id, lang) =>
+  env.DB.prepare("INSERT INTO langs(user_id,lang) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET lang=excluded.lang").bind(id, lang).run();
+
+async function getSession(env, uid) {
+  const r = await env.DB.prepare("SELECT state,data,updated FROM sessions WHERE user_id=?").bind(uid).first();
+  if (!r || Date.now() / 1000 - r.updated > SESSION_TTL) return null;
+  return { state: r.state, data: JSON.parse(r.data) };
+}
+const setSession = (env, uid, state, data) =>
+  env.DB.prepare("INSERT INTO sessions(user_id,state,data,updated) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET state=excluded.state,data=excluded.data,updated=excluded.updated")
+    .bind(uid, state, JSON.stringify(data), Math.floor(Date.now() / 1000)).run();
+const clearSession = (env, uid) => env.DB.batch([
+  env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(uid),
+  env.DB.prepare("DELETE FROM pending_photos WHERE user_id=?").bind(uid),
+]);
+
+const MULT = { "ሺ": 1000, "ሺህ": 1000, k: 1000, K: 1000, "ሚሊዮን": 1e6 };
+function parsePrice(s) {
+  const m = /(\d[\d,]*(?:\.\d+)?)\s*(ሺህ|ሺ|ሚሊዮን|k|K)?/.exec(s || "");
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(/,/g, "")) * (MULT[m[2]] || 1);
+  return v > 0 && v < 1e8 ? v : null;
+}
+function normPhone(s) {
+  const d = String(s || "").replace(/\D/g, "");
+  if (d.startsWith("251") && d.length === 12) return "+" + d;
+  if (d.startsWith("0") && d.length === 10) return "+251" + d.slice(1);
+  if (d.length === 9 && "79".includes(d[0])) return "+251" + d;
+  return null;
+}
+function caption(x, T, status = true) {
+  const L = [`🛍 ${x.item}`, `💰 ${Math.round(x.price).toLocaleString("en-US")} ${T.birr}`, `📍 ${x.area}`, `🏷 ${T.cats[x.cat] || x.cat}`];
+  if (x.phones && x.phones.length) L.push(`📞 ${x.phones[0]}`);
+  if (x.handle) L.push(`💬 @${x.handle}`);
+  if (x.loc) L.push(`🗺 https://maps.google.com/?q=${x.loc[0]},${x.loc[1]}`);
+  if (status && x.status) L.push(`\n${T.f_status}: ${T.status[x.status] || x.status}  ·  U-${x.uid}`);
+  return L.join("\n");
+}
+const rowToListing = (r) => ({ ...r, phones: JSON.parse(r.phones), loc: r.loc ? JSON.parse(r.loc) : null,
+  photo_ids: JSON.parse(r.photo_ids), photo_keys: JSON.parse(r.photo_keys) });
+const mainMenu = (env, T) => ikb([[{ text: T.browse, web_app: { url: env.APP_URL } }],
+  [{ text: T.sell, callback_data: "sell" }, { text: T.mine, callback_data: "mine" }],
+  [{ text: T.langbtn, callback_data: "lang" }]]);
+
+// ---------------- update router ----------------
+async function handleUpdate(u, env, ctx) {
+  if (u.callback_query) return onCallback(u.callback_query, env, ctx);
+  const m = u.message;
+  if (!m || m.chat.type !== "private") return;
+  const user = m.from;
+  const T = S[await langOf(env, user)];
+  const text = (m.text || "").trim();
+
+  if (text.startsWith("/")) {
+    const [cmd, arg = ""] = text.split(/\s+/, 2);
+    const c = cmd.split("@")[0];
+    if (c === "/start") {
+      const mm = /^(sell|mine)(?:_(en|am))?$/.exec(arg);
+      if (mm && mm[2]) await setLang(env, user.id, mm[2]);
+      const T2 = S[await langOf(env, user)];
+      if (mm && mm[1] === "sell") return sellStart(env, user, m.chat.id, T2);
+      await clearSession(env, user.id);
+      if (mm && mm[1] === "mine") return myListings(env, user, m.chat.id, T2);
+      return send(env, m.chat.id, T2.welcome, mainMenu(env, T2));
+    }
+    if (c === "/sell") return sellStart(env, user, m.chat.id, T);
+    if (c === "/mylistings") { await clearSession(env, user.id); return myListings(env, user, m.chat.id, T); }
+    if (c === "/language") return toggleLang(env, user, m.chat.id);
+    if (c === "/cancel") return cancel(env, user, m.chat.id, T);
+  }
+
+  const s = await getSession(env, user.id);
+  if (!s) return send(env, m.chat.id, T.welcome, mainMenu(env, T));
+  const d = s.data;
+  const chat = m.chat.id;
+
+  switch (s.state) {
+    case "PHOTOS": {
+      if (!m.photo) return send(env, chat, T.need_photo);
+      const sizes = m.photo;
+      const best = [...sizes].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || sizes[sizes.length - 1];
+      await env.DB.prepare("INSERT OR IGNORE INTO pending_photos(user_id,msg_id,file_id) VALUES(?,?,?)").bind(user.id, m.message_id, best.file_id).run();
+      await setSession(env, user.id, "PHOTOS", d);
+      // albums arrive as several updates: answer once, after the last one
+      ctx.waitUntil((async () => {
+        await new Promise((r) => setTimeout(r, 1500));
+        const last = await env.DB.prepare("SELECT MAX(msg_id) mx, COUNT(*) n FROM pending_photos WHERE user_id=?").bind(user.id).first();
+        if (last.mx !== m.message_id) return;
+        const n = Math.min(last.n, MAX_PHOTOS);
+        await send(env, chat, T.got_photos.replace("{n}", n) + (n < MAX_PHOTOS ? T.send_more : ""),
+          ikb([[{ text: T.photos_done, callback_data: "photos_done" }]]));
+      })());
+      return;
+    }
+    case "ITEM": {
+      if (text.length < 2 || text.length > 120) return send(env, chat, T.item_len);
+      d.item = text;
+      await setSession(env, user.id, "CAT", d);
+      const rows = [];
+      for (let i = 0; i < CAT_IDS.length; i += 2) rows.push(CAT_IDS.slice(i, i + 2).map((c) => ({ text: T.cats[c], callback_data: "cat:" + c })));
+      return send(env, chat, T.s3, ikb(rows));
+    }
+    case "PRICE": {
+      const p = parsePrice(text);
+      if (!p) return send(env, chat, T.bad_price);
+      d.price = p;
+      await setSession(env, user.id, "AREA", d);
+      return send(env, chat, T.s5);
+    }
+    case "AREA": {
+      if (text.length < 2 || text.length > 60) return send(env, chat, T.area_len);
+      d.area = text;
+      await setSession(env, user.id, "LOC", d);
+      return send(env, chat, T.s6, rkb([[{ text: T.loc_btn, request_location: true }], [{ text: T.loc_skip }]]));
+    }
+    case "LOC": {
+      const loc = m.location || (m.venue && m.venue.location);
+      if (loc) {
+        if (!(loc.latitude >= 3 && loc.latitude <= 15 && loc.longitude >= 33 && loc.longitude <= 48)) return send(env, chat, T.loc_out);
+        d.loc = [+loc.latitude.toFixed(6), +loc.longitude.toFixed(6)];
+      } else if ([S.en.loc_skip, S.am.loc_skip].includes(text)) d.loc = null;
+      else return send(env, chat, T.loc_need);
+      await setSession(env, user.id, "PHONE", d);
+      const kb = [[{ text: T.phone_btn, request_contact: true }]];
+      if (user.username) kb.push([{ text: T.phone_skip }]);
+      return send(env, chat, T.s7, rkb(kb));
+    }
+    case "PHONE": {
+      let ph;
+      if (m.contact) ph = normPhone(m.contact.phone_number);
+      else if ([S.en.phone_skip, S.am.phone_skip].includes(text) && user.username) ph = "";
+      else ph = normPhone(text);
+      if (ph === null) return send(env, chat, T.bad_phone);
+      d.phones = ph ? [ph] : [];
+      d.handle = user.username || null;
+      await setSession(env, user.id, "CONFIRM", d);
+      const first = await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT 1").bind(user.id).first();
+      await send(env, chat, T.preview, NO_KB);
+      return tg(env, "sendPhoto", { chat_id: chat, photo: first.file_id, caption: caption(d, T, false),
+        reply_markup: ikb([[{ text: T.submit, callback_data: "submit" }, { text: T.cancel_btn, callback_data: "cancel" }]]) });
+    }
+    default:
+      return send(env, chat, T.welcome, mainMenu(env, T));
+  }
+}
+
+async function onCallback(q, env, ctx) {
+  const user = q.from;
+  const chat = q.message.chat.id;
+  const T = S[await langOf(env, user)];
+  const data = q.data || "";
+  const answer = (text, show_alert = false) => tg(env, "answerCallbackQuery", { callback_query_id: q.id, text, show_alert });
+
+  if (data === "sell") { await answer(); return sellStart(env, user, chat, T); }
+  if (data === "mine") { await answer(); await clearSession(env, user.id); return myListings(env, user, chat, T); }
+  if (data === "lang") { await answer(); return toggleLang(env, user, chat); }
+  if (data === "cancel") { await answer(); return cancel(env, user, chat, T); }
+
+  let m;
+  if ((m = /^(ok|no):(\d+)$/.exec(data))) return review(env, q, m[1], +m[2], answer);
+  if ((m = /^(sold|del):(\d+)$/.exec(data))) return sellerAction(env, q, m[1], +m[2], T, answer);
+
+  const s = await getSession(env, user.id);
+  if (!s) { await answer(); return send(env, chat, T.welcome, mainMenu(env, T)); }
+  const d = s.data;
+
+  if (data === "photos_done" && s.state === "PHOTOS") {
+    await answer();
+    const n = (await env.DB.prepare("SELECT COUNT(*) n FROM pending_photos WHERE user_id=?").bind(user.id).first()).n;
+    if (!n) return send(env, chat, T.need_one);
+    await setSession(env, user.id, "ITEM", d);
+    return send(env, chat, T.s2);
+  }
+  if (data.startsWith("cat:") && s.state === "CAT" && CAT_IDS.includes(data.slice(4))) {
+    await answer();
+    d.cat = data.slice(4);
+    await setSession(env, user.id, "PRICE", d);
+    await tg(env, "editMessageText", { chat_id: chat, message_id: q.message.message_id, text: T.cat_chosen.replace("{c}", T.cats[d.cat]) });
+    return send(env, chat, T.s4);
+  }
+  if (data === "submit" && s.state === "CONFIRM") { await answer(); return submit(env, user, q, d, T, ctx); }
+  return answer();
+}
+
+// ---------------- flows ----------------
+async function sellStart(env, user, chat, T) {
+  const n = (await env.DB.prepare("SELECT COUNT(*) n FROM listings WHERE seller_id=? AND status IN ('pending','approved')").bind(user.id).first()).n;
+  if (n >= MAX_ACTIVE) return send(env, chat, T.too_many.replace("{n}", n));
+  await clearSession(env, user.id);
+  await setSession(env, user.id, "PHOTOS", {});
+  return send(env, chat, T.s1.replace("{n}", MAX_PHOTOS), NO_KB);
+}
+
+async function toggleLang(env, user, chat) {
+  const cur = await langOf(env, user);
+  await setLang(env, user.id, cur === "am" ? "en" : "am");
+  const T = S[cur === "am" ? "en" : "am"];
+  return send(env, chat, T.lang_set + "\n\n" + T.welcome, mainMenu(env, T));
+}
+
+async function cancel(env, user, chat, T) {
+  await clearSession(env, user.id);
+  await send(env, chat, T.cancelled, NO_KB);
+  return send(env, chat, T.what_next, mainMenu(env, T));
+}
+
+async function submit(env, user, q, d, T, ctx) {
+  const chat = q.message.chat.id;
+  const photos = (await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT ?").bind(user.id, MAX_PHOTOS).all()).results.map((r) => r.file_id);
+  if (!photos.length || !d.item || !d.price) return send(env, chat, T.need_one);
+  const ins = await env.DB.prepare(
+    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids)
+     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
+    .bind(nowUtc(), user.id, [user.first_name, user.last_name].filter(Boolean).join(" "), d.item, d.cat, d.price, d.area,
+      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos)).first();
+  const uid = ins.uid;
+  await clearSession(env, user.id);
+  await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: ikb([]) });
+  await send(env, chat, T.submitted.replace("{id}", uid), mainMenu(env, T));
+  // copy photos into KV (Telegram file links expire), then notify admins
+  ctx.waitUntil((async () => {
+    const keys = [];
+    for (let i = 0; i < photos.length; i++) {
+      try {
+        const f = await tg(env, "getFile", { file_id: photos[i] });
+        const r = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`);
+        const key = `u${uid}_${i}.jpg`;
+        await env.PHOTOS.put(key, await r.arrayBuffer(), { metadata: { type: "image/jpeg" } });
+        keys.push(key);
+      } catch (e) { console.error("photo copy failed", e); }
+    }
+    await env.DB.prepare("UPDATE listings SET photo_keys=? WHERE uid=?").bind(JSON.stringify(keys), uid).run();
+    const rec = rowToListing(await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first());
+    const who = user.username ? "@" + user.username : rec.seller_name;
+    for (const a of env.ADMIN_IDS.split(",").map((x) => +x.trim())) {
+      const TA = await langById(env, a);
+      if (photos.length > 1) await tg(env, "sendMediaGroup", { chat_id: a, media: photos.map((p) => ({ type: "photo", media: p })) });
+      else await tg(env, "sendPhoto", { chat_id: a, photo: photos[0] });
+      if (rec.loc) await tg(env, "sendLocation", { chat_id: a, latitude: rec.loc[0], longitude: rec.loc[1] });
+      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n\n${caption(rec, TA)}`,
+        ikb([[{ text: "✅ Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }]]));
+    }
+  })());
+}
+
+async function review(env, q, act, uid, answer) {
+  if (!isAdmin(env, q.from.id)) return answer("Not allowed", true);
+  const r = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first();
+  if (!r || r.status !== "pending") return answer("Already handled");
+  const status = act === "ok" ? "approved" : "rejected";
+  const now = nowUtc();
+  if (act === "ok") await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=?, date_utc=? WHERE uid=?").bind(status, now, now, uid).run();
+  else await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=? WHERE uid=?").bind(status, now, uid).run();
+  await answer("Done");
+  await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text: q.message.text + `\n\n→ ${status.toUpperCase()}` });
+  const TS = await langById(env, r.seller_id);
+  await send(env, r.seller_id, TS[act === "ok" ? "approved" : "rejected"].replace("{id}", uid).replace("{item}", r.item),
+    act === "ok" ? mainMenu(env, TS) : undefined);
+}
+
+async function myListings(env, user, chat, T) {
+  const rows = (await env.DB.prepare("SELECT * FROM listings WHERE seller_id=? AND status IN ('pending','approved') ORDER BY uid DESC LIMIT 10").bind(user.id).all()).results;
+  if (!rows.length) return send(env, chat, T.none, mainMenu(env, T));
+  for (const r of rows.map(rowToListing)) {
+    const kb = ikb([[{ text: T.mark_sold, callback_data: `sold:${r.uid}` }, { text: T.delete, callback_data: `del:${r.uid}` }]]);
+    if (r.photo_ids.length) await tg(env, "sendPhoto", { chat_id: chat, photo: r.photo_ids[0], caption: caption(r, T), reply_markup: kb });
+    else await send(env, chat, caption(r, T), kb);
+  }
+}
+
+async function sellerAction(env, q, act, uid, T, answer) {
+  const r = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first();
+  if (!r || (r.seller_id !== q.from.id && !isAdmin(env, q.from.id))) return answer(T.not_found, true);
+  const status = act === "sold" ? "sold" : "deleted";
+  await env.DB.prepare("UPDATE listings SET status=? WHERE uid=?").bind(status, uid).run();
+  await answer(T.updated);
+  const text = caption(rowToListing({ ...r, status }), T);
+  if (q.message.photo) await tg(env, "editMessageCaption", { chat_id: q.message.chat.id, message_id: q.message.message_id, caption: text });
+  else await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text });
+}
+
+// ---------------- public API for the Mini App ----------------
+async function listingsApi(env, url) {
+  const cutoff = new Date(Date.now() - MAX_AGE_DAYS * 864e5).toISOString().slice(0, 19).replace("T", " ");
+  const rows = (await env.DB.prepare("SELECT * FROM listings WHERE status='approved' AND date_utc>=? ORDER BY date_utc DESC").bind(cutoff).all()).results;
+  const base = url.origin;
+  const listings = rows.map(rowToListing).map((r) => ({
+    id: "u" + r.uid, date: r.date_utc, item: r.item, price: r.price, old_price: null, discount_pct: null,
+    area: r.area, code: "U-" + r.uid, cat: r.cat, sub: SUB_EN[r.cat] || "Other", repost: false,
+    phones: r.phones, handle: r.handle, views: null, source: "user", link: null,
+    loc: r.loc ? [+r.loc[0].toFixed(3), +r.loc[1].toFixed(3)] : null, // ~100 m, protects sellers' exact address
+    photos: r.photo_keys.map((k) => `${base}/img/${k}`),
+  }));
+  return new Response(JSON.stringify({ count: listings.length, listings }), {
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "public, max-age=30" },
+  });
+}
+
+async function image(env, key, ctx, req) {
+  if (!/^u\d+_\d+\.jpg$/.test(key)) return new Response("bad", { status: 400 });
+  const cache = caches.default;
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const v = await env.PHOTOS.get(key, "arrayBuffer");
+  if (!v) return new Response("not found", { status: 404 });
+  const res = new Response(v, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=604800", "access-control-allow-origin": "*" } });
+  ctx.waitUntil(cache.put(req, res.clone()));
+  return res;
+}

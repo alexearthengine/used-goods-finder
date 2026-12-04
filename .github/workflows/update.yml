@@ -1,0 +1,62 @@
+name: Update listings
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-listings
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore published thumbnails (raw photos are not kept between runs)
+        run: |
+          if git fetch -q --depth=1 origin gh-pages; then
+            git archive FETCH_HEAD img | tar -x -C webapp || true
+          fi
+
+      - name: Fetch new channel posts
+        env:
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          PYTHONIOENCODING: utf-8
+        run: python tg_reader.py fetch ET_Creatives_Family --media
+
+      - name: Build listings
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python build_listings.py
+
+      - name: Publish site (gh-pages, single commit)
+        run: |
+          cd webapp
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Update listings $(date -u '+%Y-%m-%d %H:%M')"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" gh-pages
+
+      - name: Save fetch state
+        run: |
+          git add data/ET_Creatives_Family/messages.jsonl data/ET_Creatives_Family/state.json
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "data: fetch $(date -u '+%Y-%m-%d %H:%M')"
+            git push -q
+          fi

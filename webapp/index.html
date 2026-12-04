@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Used Goods Finder</title>
+<meta name="robots" content="noindex, nofollow">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="title-row">
+    <div>
+      <h1><span data-i18n="title">Used Goods Finder</span> <span class="am" data-i18n="titleAlt">ያገለገሉ እቃዎች</span></h1>
+      <p class="sub" id="meta" data-i18n="loading">Loading…</p>
+    </div>
+    <button class="lang" id="lang" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+      <span id="langTxt">አማ</span>
+    </button>
+  </div>
+  <div class="action-bar">
+    <a class="act primary" id="sell" href="https://t.me/UsedGoodsETBot?start=sell">
+      <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span class="lbl"><b data-i18n="sell">Sell an item</b><small data-i18n="sellSub">Photos, price & location</small></span>
+    </a>
+    <a class="act" id="mine" href="https://t.me/UsedGoodsETBot?start=mine">
+      <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+      <span class="lbl"><b data-i18n="mine">My listings</b><small data-i18n="mineSub">Edit · mark sold</small></span>
+    </a>
+  </div>
+  <label class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" data-i18n-ph="search" autocomplete="off" enterkeyhint="search">
+  </label>
+  <nav class="chips" id="cats" aria-label="Categories"></nav>
+  <div class="filters">
+    <select id="area" aria-label="Area"><option value="" data-i18n="allAreas">All areas</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="new">Newest</option>
+      <option value="price_asc">Price ↑</option>
+      <option value="price_desc">Price ↓</option>
+      <option value="disc">Biggest discount</option>
+      <option value="views">Most viewed</option>
+      <option value="near">Nearest to me</option>
+    </select>
+    <button id="toggleMore" class="ghost" type="button" aria-expanded="false" data-i18n="priceBtn">Price</button>
+  </div>
+  <div class="more" id="more" hidden>
+    <input id="pmin" type="number" inputmode="numeric" data-i18n-ph="min">
+    <span>–</span>
+    <input id="pmax" type="number" inputmode="numeric" data-i18n-ph="max">
+    <label class="chk"><input id="discOnly" type="checkbox"> <span data-i18n="discOnly">Discounted only</span></label>
+  </div>
+</header>
+
+<main>
+  <p class="count" id="count"></p>
+  <section class="grid" id="grid"></section>
+  <div id="sentinel"></div>
+  <div class="empty" id="empty" hidden>
+    <p data-i18n="empty">No items match.</p>
+    <button class="ghost" id="reset" type="button" data-i18n="reset">Clear filters</button>
+  </div>
+</main>
+
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<article class="sheet" id="sheet" hidden aria-modal="true" role="dialog">
+  <button class="close" id="close" type="button" aria-label="Close">×</button>
+  <div class="carousel" id="carousel"></div>
+  <div class="dots" id="dots"></div>
+  <div class="sheet-body">
+    <div class="price-row" id="dPrice"></div>
+    <h2 id="dItem"></h2>
+    <dl class="facts" id="dFacts"></dl>
+    <div class="contact" id="dContact"></div>
+    <p class="note" data-i18n="warn"></p>
+  </div>
+</article>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

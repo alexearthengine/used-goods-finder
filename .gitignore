@@ -1,0 +1,27 @@
+# Whitelist: ignore everything, then allow only pipeline code + fetch state.
+# NEVER commit config.ini, tg_session.session, .webhook_secret, media, venv.
+/*
+!/.gitignore
+!/.github/
+!/README.md
+!/requirements.txt
+!/tg_reader.py
+!/build_listings.py
+
+!/webapp/
+/webapp/img/
+/webapp/data/
+/webapp/.git/
+
+!/data/
+/data/*
+!/data/ET_Creatives_Family/
+/data/ET_Creatives_Family/*
+!/data/ET_Creatives_Family/messages.jsonl
+!/data/ET_Creatives_Family/state.json
+
+!/cloud/
+/cloud/bot/node_modules/
+/cloud/bot/.wrangler/
+/cloud/bot/.webhook_secret
+/cloud/bot/migrate_data.sql

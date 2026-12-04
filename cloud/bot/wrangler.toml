@@ -1,0 +1,20 @@
+name = "used-goods-bot"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+ADMIN_IDS = "400256026"
+APP_URL = "https://alexearthengine.github.io/used-goods-finder/"
+BOT_USERNAME = "UsedGoodsETBot"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "used-goods-bot"
+database_id = "032d93ef-fa11-4cf2-8211-d2fc5b9f3626"
+
+[[kv_namespaces]]
+binding = "PHOTOS"
+id = "39d5eae4bc8749048c4957a44a85cf25"
+
+# secrets (wrangler secret put): BOT_TOKEN, WEBHOOK_SECRET

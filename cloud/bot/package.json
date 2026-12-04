@@ -1,0 +1,2 @@
+{ "name": "used-goods-bot", "private": true, "type": "module",
+  "devDependencies": { "wrangler": "4.20.0" } }
