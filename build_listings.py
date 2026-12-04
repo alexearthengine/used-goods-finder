@@ -140,6 +140,65 @@ def thumb(src: Path, dst: Path):
         return False
 
 
+# ---------- fair price: compare with similar items across the whole history ----------
+STOP = {"with", "and", "gb", "ram", "rom", "storage", "the", "for", "new", "used", "pc", "pcs", "ብዛት", "ሜ", "ሜትር",
+        "ከነ", "እና", "የተደረገ", "ቅናሽ", "ሊትር", "inch", "tera", "tb", "x"}
+
+
+def tokens(item):
+    t = re.sub(r"[()\[\],=+/\\|:;\"'!?❗️]", " ", item.lower())
+    out = set()
+    for w in t.split():
+        w = w.strip(".-")
+        if not w or w in STOP or (w.isdigit() and len(w) <= 1):
+            continue
+        out.add(w)
+    return out
+
+
+def pct(vals, q):
+    vals = sorted(vals)
+    k = (len(vals) - 1) * q
+    f, c = int(k), min(int(k) + 1, len(vals) - 1)
+    return vals[f] + (vals[c] - vals[f]) * (k - f)
+
+
+def add_price_hints(out, rows, min_n=4):
+    # one entry per item code (latest post wins: reposts usually carry the corrected price)
+    hist = {}
+    for r in rows:
+        p = parse(r.get("text") or "")
+        if not p or p["price"] is None:
+            continue
+        key = p["code"] or f"msg{r['id']}"
+        if key not in hist or hist[key]["id"] < r["id"]:
+            hist[key] = {"id": r["id"], "sub": p["sub"], "tok": tokens(p["item"]), "price": p["price"], "code": p["code"]}
+    hist = list(hist.values())
+    for x in out:
+        if x.get("price") is None:
+            continue
+        tok = tokens(x["item"])
+        if not tok:
+            continue
+        comps = []
+        for h in hist:
+            if h["code"] == x.get("code") or h["sub"] != x["sub"] or not h["tok"]:
+                continue
+            j = len(tok & h["tok"]) / len(tok | h["tok"])
+            if j >= 0.5:
+                comps.append(h["price"])
+        if len(comps) < min_n:
+            continue
+        p25, med, p75 = pct(comps, .25), pct(comps, .5), pct(comps, .75)
+        verdict = None
+        if p25 > 0 and p75 / p25 <= 3:  # only judge when similar items are reasonably consistent
+            if x["price"] <= med * 0.85:
+                verdict = "good"
+            elif x["price"] >= med * 1.25:
+                verdict = "high"
+        x["price_hint"] = {"n": len(comps), "p25": round(p25, -2), "med": round(med, -2), "p75": round(p75, -2), "verdict": verdict}
+
+
 def main():
     rows = [json.loads(l) for l in (SRC / "messages.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     albums = defaultdict(list)
@@ -179,6 +238,7 @@ def main():
     # seller listings now come live from the bot's Cloudflare API (merged in the app)
 
     out = sorted(listings.values(), key=lambda x: x["date"], reverse=True)
+    add_price_hints(out, rows)
     for x in out:  # thumbnails only for listings that survived dedupe
         x["photos"] = [f"img/{stem}.jpg" for src, stem in x["photos"] if thumb(src, IMG / f"{stem}.jpg")]
     payload = {

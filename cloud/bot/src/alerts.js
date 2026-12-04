@@ -7,17 +7,7 @@ const MAX_ALERTS = 10;
 const MAX_HITS_PER_RUN = 5; // per alert, so a big batch doesn't flood anyone
 
 // English <-> Amharic words people actually type; a term matches if any word of its group appears
-const SYN = [
-  ["fridge", "refrigerator", "ፍሪጅ", "ማቀዝቀዣ"], ["sofa", "couch", "ሶፋ"], ["bed", "አልጋ"], ["mattress", "ፍራሽ"],
-  ["tv", "television", "ቲቪ", "ቴሌቪዥን"], ["phone", "mobile", "smartphone", "ስልክ"], ["laptop", "ላፕቶፕ"],
-  ["computer", "desktop", "ኮምፒውተር", "ኮምፒተር"], ["table", "ጠረጴዛ", "ጠረንጴዛ"], ["chair", "ወንበር"],
-  ["wardrobe", "closet", "ቁምሳጥን"], ["carpet", "rug", "ምንጣፍ"], ["oven", "ኦቭን"], ["microwave", "ማይክሮዌቭ"],
-  ["washing", "washer", "ማጠቢያ"], ["shoe", "shoes", "ጫማ"], ["bag", "suitcase", "ቦርሳ", "ሻንጣ"],
-  ["bicycle", "bike", "ብስክሌት"], ["camera", "ካሜራ"], ["shelf", "shelves", "መደርደሪያ"], ["toy", "toys", "አሻንጉሊት"],
-  ["printer", "ፕሪንተር"], ["speaker", "ስፒከር"], ["kitchen", "ኪችን", "ኩሽና"], ["cabinet", "ካቢኔት", "ካብኔት"],
-  ["hair", "wig", "ሄር", "ዊግ"], ["dressing", "ድሬሲንግ"], ["buffet", "ቡፌ"], ["stove", "ምድጃ", "ስቶቭ"],
-  ["router", "wifi", "ራውተር", "ዋይፋይ"], ["monitor", "display", "ዲስፕለይ", "ስክሪን"], ["baby", "kids", "child", "የልጆች", "ህፃን"],
-];
+const SYN = [["fridge", "refrigerator", "frij", "firij", "ፍሪጅ", "ማቀዝቀዣ"], ["sofa", "couch", "ሶፋ"], ["bed", "alga", "አልጋ"], ["mattress", "frash", "firash", "ፍራሽ"], ["tv", "television", "tivi", "ቲቪ", "ቴሌቪዥን"], ["phone", "mobile", "smartphone", "silk", "slk", "ስልክ"], ["laptop",  "ላፕቶፕ"], ["computer", "desktop", "komputer", "ኮምፒውተር", "ኮምፒተር"], ["table", "terepeza", "tarapeza", "ጠረጴዛ", "ጠረንጴዛ"], ["chair", "wenber", "wonber", "ወንበር"], ["wardrobe", "closet", "kumsatn", "kumsatin", "ቁምሳጥን"], ["carpet", "rug", "mintaf", "mentaf", "ምንጣፍ"], ["oven", "ኦቭን"], ["microwave", "ማይክሮዌቭ"], ["washing", "washer", "matebiya", "ማጠቢያ"], ["shoe", "shoes", "chama", "ጫማ"], ["bag", "suitcase", "borsa", "shanta", "ቦርሳ", "ሻንጣ"], ["bicycle", "bike", "biskilet", "ብስክሌት"], ["camera", "kamera", "ካሜራ"], ["shelf", "shelves", "mederderia", "መደርደሪያ"], ["toy", "toys", "ashangulit", "አሻንጉሊት"], ["printer", "ፕሪንተር"], ["speaker", "ስፒከር"], ["kitchen", "kichin", "ኪችን", "ኩሽና"], ["cabinet", "ካቢኔት", "ካብኔት"], ["hair", "wig", "ሄር", "ዊግ"], ["dressing", "ድሬሲንግ"], ["buffet", "bufe", "ቡፌ"], ["stove", "midija", "ምድጃ", "ስቶቭ"], ["router", "wifi", "ራውተር", "ዋይፋይ"], ["monitor", "display", "ዲስፕለይ", "ስክሪን"], ["baby", "kids", "child", "lijoch", "የልጆች", "ህፃን"], ["curtain", "megareja", "መጋረጃ"], ["iron", "kawya", "ካውያ"], ["blender", "ብሌንደር"], ["generator", "ጀነሬተር"], ["water", "wuha", "ውሃ"], ["coffee", "buna", "ቡና"]];
 const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ");
 const groupOf = (t) => SYN.find((g) => g.some((w) => w.toLowerCase() === t)) || [t];
 
@@ -139,7 +129,7 @@ async function hmac(key, data) {
 }
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-async function verifyInitData(env, initData) {
+export async function verifyInitData(env, initData) {
   const p = new URLSearchParams(initData);
   const hash = p.get("hash");
   if (!hash) return null;
@@ -176,7 +166,8 @@ export async function alertsApi(req, env) {
 async function notify(env, a, x) {
   const T = await langById(env, a.user_id);
   const price = x.price != null ? `${Math.round(x.price).toLocaleString("en-US")} ${T.birr}` : "";
-  const cap = `${T.hit}\n\n🛍 ${x.item}\n💰 ${price}\n📍 ${x.area || "—"}\n\n${T.your_alert}:\n${describe(a, T)}`;
+  const drop = x.old_price && x.old_price > x.price;
+  const cap = `${drop ? T.hit_drop : T.hit}\n\n🛍 ${x.item}\n💰 ${price}${drop ? ` (${T.was} ${Math.round(x.old_price).toLocaleString("en-US")})` : ""}\n📍 ${x.area || "—"}\n\n${T.your_alert}:\n${describe(a, T)}`;
   const kb = ikb([[{ text: T.open_app, web_app: { url: `${env.APP_URL}?item=${x.id}` } }],
     [{ text: T.del_alert, callback_data: `adel:${a.id}` }]]);
   const photo = x.photos && x.photos[0] ? (x.photos[0].startsWith("http") ? x.photos[0] : env.APP_URL + x.photos[0]) : null;
@@ -197,7 +188,7 @@ export async function matchAndNotify(env, listings, excludeUser = null) {
     for (const x of listings) {
       if (n >= MAX_HITS_PER_RUN || !matches(a, x)) continue;
       const ins = await env.DB.prepare("INSERT OR IGNORE INTO alert_hits(alert_id,listing_id,ts) VALUES(?,?,?)")
-        .bind(a.id, String(x.id), new Date().toISOString()).run();
+        .bind(a.id, `${x.id}@${Math.round(x.price || 0)}`, new Date().toISOString()).run();
       if (!ins.meta.changes) continue; // already notified
       await notify(env, a, x);
       n++; sent++;

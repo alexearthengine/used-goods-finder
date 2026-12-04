@@ -2,6 +2,7 @@
 // Sell flow: photos -> item -> category -> price -> area -> location (optional) -> phone -> preview -> submit
 // Admin approves/rejects; approved listings are served at /api/listings (+ /img/<key>) for the Mini App.
 import { S, CAT_IDS, SUB_EN } from "./strings.js";
+import { extrasApi, shareCard, sellerButtons, onExtraCallback, onEditPriceText, insights, isExpired } from "./extras.js";
 import { alertsApi, checkChannel, matchAndNotify, startAlert, listAlerts, onAlertText, onAlertCallback } from "./alerts.js";
 
 const MAX_PHOTOS = 5;
@@ -22,6 +23,8 @@ export default {
       if (url.pathname === "/api/listings") return listingsApi(env, url);
       if (url.pathname === "/api/alerts") return alertsApi(req, env);
       if (url.pathname.startsWith("/img/")) return image(env, url.pathname.slice(5), ctx, req);
+      const ex = await extrasApi(req, env, url);
+      if (ex) return ex;
       if (url.pathname === "/") return new Response("Used Goods bot is running.");
       return new Response("Not found", { status: 404 });
     } catch (e) {
@@ -49,8 +52,8 @@ export const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_
 const NO_KB = { remove_keyboard: true };
 
 // ---------------- helpers ----------------
-const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
-const isAdmin = (env, id) => env.ADMIN_IDS.split(",").map((x) => +x.trim()).includes(id);
+export const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+export const isAdmin = (env, id) => env.ADMIN_IDS.split(",").map((x) => +x.trim()).includes(id);
 
 export async function langOf(env, user) {
   const r = await env.DB.prepare("SELECT lang FROM langs WHERE user_id=?").bind(user.id).first();
@@ -91,15 +94,19 @@ function normPhone(s) {
   if (d.length === 9 && "79".includes(d[0])) return "+251" + d;
   return null;
 }
-function caption(x, T, status = true) {
-  const L = [`🛍 ${x.item}`, `💰 ${Math.round(x.price).toLocaleString("en-US")} ${T.birr}`, `📍 ${x.area}`, `🏷 ${T.cats[x.cat] || x.cat}`];
+export function caption(x, T, status = true) {
+  const L = [`🛍 ${x.item}`, `💰 ${Math.round(x.price).toLocaleString("en-US")} ${T.birr}${x.old_price ? ` (${T.was} ${Math.round(x.old_price).toLocaleString("en-US")})` : ""}`, `📍 ${x.area}`, `🏷 ${T.cats[x.cat] || x.cat}`];
   if (x.phones && x.phones.length) L.push(`📞 ${x.phones[0]}`);
   if (x.handle) L.push(`💬 @${x.handle}`);
   if (x.loc) L.push(`🗺 https://maps.google.com/?q=${x.loc[0]},${x.loc[1]}`);
-  if (status && x.status) L.push(`\n${T.f_status}: ${T.status[x.status] || x.status}  ·  U-${x.uid}`);
+  if (status && x.status) {
+    if (x.views) L.push(T.views.replace("{n}", x.views));
+    const st = x.expired ? "expired" : x.status;
+    L.push(`\n${T.f_status}: ${T.status[st] || st}  ·  U-${x.uid}`);
+  }
   return L.join("\n");
 }
-const rowToListing = (r) => ({ ...r, phones: JSON.parse(r.phones), loc: r.loc ? JSON.parse(r.loc) : null,
+export const rowToListing = (r) => ({ ...r, phones: JSON.parse(r.phones), loc: r.loc ? JSON.parse(r.loc) : null,
   photo_ids: JSON.parse(r.photo_ids), photo_keys: JSON.parse(r.photo_keys) });
 export const mainMenu = (env, T) => ikb([[{ text: T.browse, web_app: { url: env.APP_URL } }],
   [{ text: T.sell, callback_data: "sell" }, { text: T.mine, callback_data: "mine" }],
@@ -124,6 +131,8 @@ async function handleUpdate(u, env, ctx) {
       if (mm && mm[1] === "sell") return sellStart(env, user, m.chat.id, T2);
       await clearSession(env, user.id);
       if (mm && mm[1] === "mine") return myListings(env, user, m.chat.id, T2);
+      const im = /^item_(u?\d+)$/.exec(arg);
+      if (im) return shareCard(env, m.chat.id, im[1], T2);
       if (/^alerts?(_(en|am))?$/.test(arg)) { if (arg.includes("_")) await setLang(env, user.id, arg.split("_")[1]); return listAlerts(env, user, m.chat.id, S[await langOf(env, user)]); }
       return send(env, m.chat.id, T2.welcome, mainMenu(env, T2));
     }
@@ -133,6 +142,7 @@ async function handleUpdate(u, env, ctx) {
     if (c === "/alert") return startAlert(env, user, m.chat.id, T);
     if (c === "/alerts") { await clearSession(env, user.id); return listAlerts(env, user, m.chat.id, T); }
     if (c === "/cancel") return cancel(env, user, m.chat.id, T);
+    if (c === "/insights" && isAdmin(env, user.id)) return insights(env, m.chat.id);
   }
 
   const s = await getSession(env, user.id);
@@ -140,6 +150,7 @@ async function handleUpdate(u, env, ctx) {
   const d = s.data;
   const chat = m.chat.id;
   if (s.state.startsWith("ALERT_") && (await onAlertText(env, user, chat, T, s, text))) return;
+  if (s.state === "EDIT_PRICE") return onEditPriceText(env, user, chat, T, s, text);
 
   switch (s.state) {
     case "PHOTOS": {
@@ -194,6 +205,7 @@ async function handleUpdate(u, env, ctx) {
     }
     case "PHONE": {
       let ph;
+      d.verified = !!(m.contact && m.contact.user_id === user.id);
       if (m.contact) ph = normPhone(m.contact.phone_number);
       else if ([S.en.phone_skip, S.am.phone_skip].includes(text) && user.username) ph = "";
       else ph = normPhone(text);
@@ -224,6 +236,7 @@ async function onCallback(q, env, ctx) {
   if (data === "cancel") { await answer(); return cancel(env, user, chat, T); }
 
   if (await onAlertCallback(env, q, T, answer)) return;
+  if (await onExtraCallback(env, q, T, answer)) return;
   let m;
   if ((m = /^(ok|no):(\d+)$/.exec(data))) return review(env, q, m[1], +m[2], answer);
   if ((m = /^(sold|del):(\d+)$/.exec(data))) return sellerAction(env, q, m[1], +m[2], T, answer);
@@ -277,10 +290,10 @@ async function submit(env, user, q, d, T, ctx) {
   const photos = (await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT ?").bind(user.id, MAX_PHOTOS).all()).results.map((r) => r.file_id);
   if (!photos.length || !d.item || !d.price) return send(env, chat, T.need_one);
   const ins = await env.DB.prepare(
-    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids)
-     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
+    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids,phone_verified)
+     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
     .bind(nowUtc(), user.id, [user.first_name, user.last_name].filter(Boolean).join(" "), d.item, d.cat, d.price, d.area,
-      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos)).first();
+      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos), d.verified && d.phones && d.phones.length ? 1 : 0).first();
   const uid = ins.uid;
   await clearSession(env, user.id);
   await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: ikb([]) });
@@ -334,7 +347,8 @@ async function myListings(env, user, chat, T) {
   const rows = (await env.DB.prepare("SELECT * FROM listings WHERE seller_id=? AND status IN ('pending','approved') ORDER BY uid DESC LIMIT 10").bind(user.id).all()).results;
   if (!rows.length) return send(env, chat, T.none, mainMenu(env, T));
   for (const r of rows.map(rowToListing)) {
-    const kb = ikb([[{ text: T.mark_sold, callback_data: `sold:${r.uid}` }, { text: T.delete, callback_data: `del:${r.uid}` }]]);
+    r.expired = isExpired(r);
+    const kb = sellerButtons(r, T);
     if (r.photo_ids.length) await tg(env, "sendPhoto", { chat_id: chat, photo: r.photo_ids[0], caption: caption(r, T), reply_markup: kb });
     else await send(env, chat, caption(r, T), kb);
   }
@@ -361,12 +375,13 @@ async function listingsApi(env, url) {
   });
 }
 
-function toPublic(row, base) {
+export function toPublic(row, base) {
   const r = rowToListing(row);
   return {
-    id: "u" + r.uid, date: r.date_utc, item: r.item, price: r.price, old_price: null, discount_pct: null,
+    id: "u" + r.uid, date: r.date_utc, item: r.item, price: r.price, old_price: r.old_price || null,
+    discount_pct: r.old_price ? Math.round((1 - r.price / r.old_price) * 100) : null, verified: !!r.phone_verified,
     area: r.area, code: "U-" + r.uid, cat: r.cat, sub: SUB_EN[r.cat] || "Other", repost: false,
-    phones: r.phones, handle: r.handle, views: null, source: "user", link: null,
+    phones: r.phones, handle: r.handle, views: r.views || null, source: "user", link: null,
     loc: r.loc ? [+r.loc[0].toFixed(3), +r.loc[1].toFixed(3)] : null, // ~100 m, protects sellers' exact address
     photos: r.photo_keys.map((k) => `${base}/img/${k}`),
   };

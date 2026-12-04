@@ -56,3 +56,12 @@ CREATE TABLE IF NOT EXISTS alert_hits (
   PRIMARY KEY (alert_id, listing_id)
 );
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+
+-- buyer reports, hidden items, search log (2026-12-05)
+CREATE TABLE IF NOT EXISTS reports (
+  listing_id TEXT NOT NULL, user_id INTEGER NOT NULL, reason TEXT NOT NULL, ts TEXT NOT NULL,
+  PRIMARY KEY (listing_id, user_id, reason)
+);
+CREATE TABLE IF NOT EXISTS hidden (listing_id TEXT PRIMARY KEY, reason TEXT, ts TEXT);
+CREATE TABLE IF NOT EXISTS searches (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT NOT NULL, cat TEXT, results INTEGER, ts TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_searches_ts ON searches(ts);

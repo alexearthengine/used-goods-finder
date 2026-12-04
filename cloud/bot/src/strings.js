@@ -49,7 +49,8 @@ export const S = {
    "approved": "✅ live",
    "sold": "✔️ sold",
    "deleted": "🗑 deleted",
-   "rejected": "❌ not approved"
+   "rejected": "❌ not approved",
+   "expired": "⌛ expired (tap Renew)"
   },
   "f_status": "Status",
   "birr": "Birr",
@@ -81,7 +82,18 @@ export const S = {
   "alert_deleted": "Alert deleted",
   "hit": "🔔 New item matches your alert!",
   "your_alert": "Your alert",
-  "open_app": "🛍 Open in app"
+  "open_app": "🛍 Open in app",
+  "edit_price_btn": "✏️ Change price",
+  "renew_btn": "🔄 Renew",
+  "ask_new_price": "Send the new price in Birr (now {p}). Lowering it alerts buyers who are waiting for this kind of item.",
+  "price_updated": "✅ Price updated to {p} Birr.",
+  "price_drop_note": " 📉 Buyers with matching alerts were notified.",
+  "renewed": "🔄 Renewed. Your listing is back at the top for 30 more days.",
+  "renew_wait": "You can renew in {d} day(s).",
+  "views": "👁 {n} views",
+  "was": "was",
+  "hit_drop": "📉 Price drop on an item matching your alert!",
+  "share_gone": "Sorry, this item is no longer available."
  },
  "am": {
   "welcome": "እንኳን ወደ ያገለገሉ እቃዎች መፈለጊያ በደህና መጡ!\n\n• በአዲስ አበባ የሚሸጡ ያገለገሉ እቃዎችን ይመልከቱ\n• የራስዎን እቃ ይሽጡ፦ ፎቶ እና ዋጋ ይላኩ፣ ገምግመን እንለጥፋለን\n\n• 🔔 የዋጋ ማሳወቂያ፦ የሚፈልጉት እቃ ሲለጠፍ መልዕክት ይደርስዎታል\n\nትዕዛዞች፦ /sell  /mylistings  /alert  /alerts  /language",
@@ -132,7 +144,8 @@ export const S = {
    "approved": "✅ ተለጥፏል",
    "sold": "✔️ ተሽጧል",
    "deleted": "🗑 ጠፍቷል",
-   "rejected": "❌ አልጸደቀም"
+   "rejected": "❌ አልጸደቀም",
+   "expired": "⌛ ጊዜው አልፏል («አድስ» ይጫኑ)"
   },
   "f_status": "ሁኔታ",
   "birr": "ብር",
@@ -164,7 +177,18 @@ export const S = {
   "alert_deleted": "ማሳወቂያው ጠፍቷል",
   "hit": "🔔 ከማሳወቂያዎ ጋር የሚዛመድ አዲስ እቃ!",
   "your_alert": "የእርስዎ ማሳወቂያ",
-  "open_app": "🛍 በመተግበሪያው ይክፈቱ"
+  "open_app": "🛍 በመተግበሪያው ይክፈቱ",
+  "edit_price_btn": "✏️ ዋጋ ቀይር",
+  "renew_btn": "🔄 አድስ",
+  "ask_new_price": "አዲሱን ዋጋ በብር ይላኩ (አሁን {p})። ዋጋ ሲቀንሱ ይህን አይነት እቃ የሚጠብቁ ገዢዎች ይነገራቸዋል።",
+  "price_updated": "✅ ዋጋው ወደ {p} ብር ተቀይሯል።",
+  "price_drop_note": " 📉 ተዛማጅ ማሳወቂያ ያላቸው ገዢዎች ተነግሯቸዋል።",
+  "renewed": "🔄 ታድሷል። እቃዎ ለተጨማሪ 30 ቀናት ከላይ ይታያል።",
+  "renew_wait": "ከ{d} ቀን በኋላ ማደስ ይችላሉ።",
+  "views": "👁 {n} እይታዎች",
+  "was": "ቀድሞ",
+  "hit_drop": "📉 ከማሳወቂያዎ ጋር በሚዛመድ እቃ ላይ የዋጋ ቅናሽ!",
+  "share_gone": "ይቅርታ፣ ይህ እቃ ከአሁን በኋላ አይገኝም።"
  }
 };
 export const CAT_IDS = ["phones", "electronics", "computers", "appliances", "furniture", "kids", "fashion", "other"];
