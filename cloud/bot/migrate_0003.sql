@@ -1,0 +1,2 @@
+ALTER TABLE listings ADD COLUMN fee REAL;
+ALTER TABLE listings ADD COLUMN pay_file TEXT;

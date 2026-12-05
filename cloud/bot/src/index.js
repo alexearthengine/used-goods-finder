@@ -7,7 +7,7 @@ import { alertsApi, checkChannel, matchAndNotify, startAlert, listAlerts, onAler
 
 const MAX_PHOTOS = 5;
 const MAX_ACTIVE = 10;
-const SESSION_TTL = 30 * 60; // seconds
+const SESSION_TTL = 2 * 60 * 60; // seconds (includes time to pay with telebirr)
 const MAX_AGE_DAYS = 30;
 
 export default {
@@ -50,6 +50,9 @@ export const send = (env, chat_id, text, reply_markup) => tg(env, "sendMessage",
 export const ikb = (rows) => ({ inline_keyboard: rows });
 export const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_keyboard: true });
 const NO_KB = { remove_keyboard: true };
+// posting fee: FEE_PCT % of the price, rounded up to whole birr, at least FEE_MIN
+const feeFor = (env, price) => Math.max(+env.FEE_MIN || 10, Math.ceil(price * (+env.FEE_PCT || 1) / 100));
+const birr = (n) => Math.round(n).toLocaleString("en-US");
 
 // ---------------- helpers ----------------
 export const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -212,11 +215,24 @@ async function handleUpdate(u, env, ctx) {
       if (ph === null) return send(env, chat, T.bad_phone);
       d.phones = ph ? [ph] : [];
       d.handle = user.username || null;
+      d.fee = feeFor(env, d.price);
       await setSession(env, user.id, "CONFIRM", d);
       const first = await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT 1").bind(user.id).first();
       await send(env, chat, T.preview, NO_KB);
-      return tg(env, "sendPhoto", { chat_id: chat, photo: first.file_id, caption: caption(d, T, false),
+      return tg(env, "sendPhoto", { chat_id: chat, photo: first.file_id, caption: caption(d, T, false) + T.fee_note.replace("{fee}", birr(d.fee)),
         reply_markup: ikb([[{ text: T.submit, callback_data: "submit" }, { text: T.cancel_btn, callback_data: "cancel" }]]) });
+    }
+    case "PAY": {
+      const img = m.photo ? m.photo[m.photo.length - 1].file_id
+        : m.document && /^image\//.test(m.document.mime_type || "") ? m.document.file_id : null;
+      if (!img) return send(env, chat, T.pay_need, ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]));
+      // claim the session once, so an album of screenshots cannot submit twice
+      const c = await env.DB.prepare("UPDATE sessions SET state='SUBMITTING' WHERE user_id=? AND state='PAY'").bind(user.id).run();
+      if (!c.meta.changes) return;
+      d.pay_file = img;
+      d.pay_doc = !m.photo;
+      await send(env, chat, T.pay_got);
+      return submit(env, user, chat, d, T, ctx);
     }
     default:
       return send(env, chat, T.welcome, mainMenu(env, T));
@@ -238,7 +254,7 @@ async function onCallback(q, env, ctx) {
   if (await onAlertCallback(env, q, T, answer)) return;
   if (await onExtraCallback(env, q, T, answer)) return;
   let m;
-  if ((m = /^(ok|no):(\d+)$/.exec(data))) return review(env, q, m[1], +m[2], answer);
+  if ((m = /^(ok|no|nopay):(\d+)$/.exec(data))) return review(env, q, m[1], +m[2], answer);
   if ((m = /^(sold|del):(\d+)$/.exec(data))) return sellerAction(env, q, m[1], +m[2], T, answer);
 
   const s = await getSession(env, user.id);
@@ -259,7 +275,14 @@ async function onCallback(q, env, ctx) {
     await tg(env, "editMessageText", { chat_id: chat, message_id: q.message.message_id, text: T.cat_chosen.replace("{c}", T.cats[d.cat]) });
     return send(env, chat, T.s4);
   }
-  if (data === "submit" && s.state === "CONFIRM") { await answer(); return submit(env, user, q, d, T, ctx); }
+  if (data === "submit" && s.state === "CONFIRM") {
+    await answer();
+    d.fee = feeFor(env, d.price);
+    await setSession(env, user.id, "PAY", d);
+    await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: ikb([]) });
+    return send(env, chat, T.pay.replace("{fee}", birr(d.fee)).replace("{acct}", env.TELEBIRR_ACCOUNT),
+      ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]));
+  }
   return answer();
 }
 
@@ -285,18 +308,16 @@ async function cancel(env, user, chat, T) {
   return send(env, chat, T.what_next, mainMenu(env, T));
 }
 
-async function submit(env, user, q, d, T, ctx) {
-  const chat = q.message.chat.id;
+async function submit(env, user, chat, d, T, ctx) {
   const photos = (await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT ?").bind(user.id, MAX_PHOTOS).all()).results.map((r) => r.file_id);
   if (!photos.length || !d.item || !d.price) return send(env, chat, T.need_one);
   const ins = await env.DB.prepare(
-    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids,phone_verified)
-     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
+    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids,phone_verified,fee,pay_file)
+     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
     .bind(nowUtc(), user.id, [user.first_name, user.last_name].filter(Boolean).join(" "), d.item, d.cat, d.price, d.area,
-      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos), d.verified && d.phones && d.phones.length ? 1 : 0).first();
+      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos), d.verified && d.phones && d.phones.length ? 1 : 0, d.fee || null, d.pay_file || null).first();
   const uid = ins.uid;
   await clearSession(env, user.id);
-  await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: ikb([]) });
   await send(env, chat, T.submitted.replace("{id}", uid), mainMenu(env, T));
   // copy photos into KV (Telegram file links expire), then notify admins
   ctx.waitUntil((async () => {
@@ -318,8 +339,11 @@ async function submit(env, user, q, d, T, ctx) {
       if (photos.length > 1) await tg(env, "sendMediaGroup", { chat_id: a, media: photos.map((p) => ({ type: "photo", media: p })) });
       else await tg(env, "sendPhoto", { chat_id: a, photo: photos[0] });
       if (rec.loc) await tg(env, "sendLocation", { chat_id: a, latitude: rec.loc[0], longitude: rec.loc[1] });
-      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n\n${caption(rec, TA)}`,
-        ikb([[{ text: "✅ Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }]]));
+      const payCap = `💳 telebirr screenshot · U-${uid}\nExpected: ${birr(d.fee)} birr → ${env.TELEBIRR_ACCOUNT}`;
+      if (d.pay_file) await tg(env, d.pay_doc ? "sendDocument" : "sendPhoto", { chat_id: a, [d.pay_doc ? "document" : "photo"]: d.pay_file, caption: payCap });
+      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n💳 Fee: ${birr(d.fee)} birr (check the screenshot above)\n\n${caption(rec, TA)}`,
+        ikb([[{ text: "✅ Paid · Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }],
+          [{ text: "💳 Payment not received", callback_data: `nopay:${uid}` }]]));
     }
   })());
 }
@@ -333,9 +357,9 @@ async function review(env, q, act, uid, answer) {
   if (act === "ok") await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=?, date_utc=? WHERE uid=?").bind(status, now, now, uid).run();
   else await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=? WHERE uid=?").bind(status, now, uid).run();
   await answer("Done");
-  await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text: q.message.text + `\n\n→ ${status.toUpperCase()}` });
+  await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text: q.message.text + `\n\n→ ${act === "nopay" ? "REJECTED (payment not received)" : status.toUpperCase()}` });
   const TS = await langById(env, r.seller_id);
-  await send(env, r.seller_id, TS[act === "ok" ? "approved" : "rejected"].replace("{id}", uid).replace("{item}", r.item),
+  await send(env, r.seller_id, TS[act === "ok" ? "approved" : act === "nopay" ? "rejected_pay" : "rejected"].replace("{id}", uid).replace("{item}", r.item),
     act === "ok" ? mainMenu(env, TS) : undefined);
   if (act === "ok") {
     const fresh = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first();

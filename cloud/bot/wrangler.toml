@@ -8,6 +8,9 @@ ADMIN_IDS = "400256026"
 APP_URL = "https://alexearthengine.github.io/used-goods-finder/"
 BOT_USERNAME = "UsedGoodsETBot"
 WORKER_URL = "https://used-goods-bot.alexander-d71.workers.dev"
+TELEBIRR_ACCOUNT = "0945180818"
+FEE_PCT = "1"
+FEE_MIN = "10"
 
 [[d1_databases]]
 binding = "DB"
