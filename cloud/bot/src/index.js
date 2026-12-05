@@ -53,6 +53,14 @@ const NO_KB = { remove_keyboard: true };
 // posting fee: FEE_PCT % of the price, rounded up to whole birr, at least FEE_MIN
 const feeFor = (env, price) => Math.max(+env.FEE_MIN || 10, Math.ceil(price * (+env.FEE_PCT || 1) / 100));
 const birr = (n) => Math.round(n).toLocaleString("en-US");
+// telebirr transaction number: 8–20 letters+digits (both present). Accepts a pasted SMS if it holds exactly one such token.
+function parseTxn(s) {
+  s = String(s).trim();
+  if (s.length <= 30) s = s.replace(/[\s-]/g, "");  // "CL41 ABCD12" typed with spaces
+  const toks = (s.toUpperCase().match(/[A-Z0-9]{8,20}/g) || []).filter((t) => /[A-Z]/.test(t) && /\d/.test(t));
+  const uniq = [...new Set(toks)];
+  return uniq.length === 1 ? uniq[0] : null;
+}
 
 // ---------------- helpers ----------------
 export const nowUtc = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -226,12 +234,26 @@ async function handleUpdate(u, env, ctx) {
       const img = m.photo ? m.photo[m.photo.length - 1].file_id
         : m.document && /^image\//.test(m.document.mime_type || "") ? m.document.file_id : null;
       if (!img) return send(env, chat, T.pay_need, ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]));
-      // claim the session once, so an album of screenshots cannot submit twice
-      const c = await env.DB.prepare("UPDATE sessions SET state='SUBMITTING' WHERE user_id=? AND state='PAY'").bind(user.id).run();
+      // first screenshot wins (an album sends several updates)
+      const c = await env.DB.prepare("UPDATE sessions SET state='PAY_TXN' WHERE user_id=? AND state='PAY'").bind(user.id).run();
       if (!c.meta.changes) return;
       d.pay_file = img;
       d.pay_doc = !m.photo;
-      await send(env, chat, T.pay_got);
+      await setSession(env, user.id, "PAY_TXN", d);
+      return send(env, chat, T.pay_got + "\n\n" + T.pay_txn, ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]));
+    }
+    case "PAY_TXN": {
+      if (!text) return;  // extra screenshots from an album
+      const txn = parseTxn(text);
+      const kb = ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]);
+      if (!txn) return send(env, chat, T.bad_txn, kb);
+      // a number may be reused only if its earlier listing was rejected for its content (the payment itself was fine)
+      const dup = await env.DB.prepare(
+        "SELECT uid FROM listings WHERE pay_txn=? AND NOT (status='rejected' AND IFNULL(pay_status,'')<>'nopay') LIMIT 1").bind(txn).first();
+      if (dup) return send(env, chat, T.dup_txn, kb);
+      const c = await env.DB.prepare("UPDATE sessions SET state='SUBMITTING' WHERE user_id=? AND state='PAY_TXN'").bind(user.id).run();
+      if (!c.meta.changes) return;
+      d.pay_txn = txn;
       return submit(env, user, chat, d, T, ctx);
     }
     default:
@@ -312,10 +334,10 @@ async function submit(env, user, chat, d, T, ctx) {
   const photos = (await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT ?").bind(user.id, MAX_PHOTOS).all()).results.map((r) => r.file_id);
   if (!photos.length || !d.item || !d.price) return send(env, chat, T.need_one);
   const ins = await env.DB.prepare(
-    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids,phone_verified,fee,pay_file)
-     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
+    `INSERT INTO listings(status,date_utc,seller_id,seller_name,item,cat,price,area,phones,handle,loc,photo_ids,phone_verified,fee,pay_file,pay_txn)
+     VALUES('pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING uid`)
     .bind(nowUtc(), user.id, [user.first_name, user.last_name].filter(Boolean).join(" "), d.item, d.cat, d.price, d.area,
-      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos), d.verified && d.phones && d.phones.length ? 1 : 0, d.fee || null, d.pay_file || null).first();
+      JSON.stringify(d.phones || []), d.handle, d.loc ? JSON.stringify(d.loc) : null, JSON.stringify(photos), d.verified && d.phones && d.phones.length ? 1 : 0, d.fee || null, d.pay_file || null, d.pay_txn || null).first();
   const uid = ins.uid;
   await clearSession(env, user.id);
   await send(env, chat, T.submitted.replace("{id}", uid), mainMenu(env, T));
@@ -339,9 +361,9 @@ async function submit(env, user, chat, d, T, ctx) {
       if (photos.length > 1) await tg(env, "sendMediaGroup", { chat_id: a, media: photos.map((p) => ({ type: "photo", media: p })) });
       else await tg(env, "sendPhoto", { chat_id: a, photo: photos[0] });
       if (rec.loc) await tg(env, "sendLocation", { chat_id: a, latitude: rec.loc[0], longitude: rec.loc[1] });
-      const payCap = `💳 telebirr screenshot · U-${uid}\nExpected: ${birr(d.fee)} birr → ${env.TELEBIRR_ACCOUNT}`;
+      const payCap = `💳 telebirr screenshot · U-${uid}\nExpected: ${birr(d.fee)} birr → ${env.TELEBIRR_ACCOUNT}\nTransaction no.: ${d.pay_txn || "—"}`;
       if (d.pay_file) await tg(env, d.pay_doc ? "sendDocument" : "sendPhoto", { chat_id: a, [d.pay_doc ? "document" : "photo"]: d.pay_file, caption: payCap });
-      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n💳 Fee: ${birr(d.fee)} birr (check the screenshot above)\n\n${caption(rec, TA)}`,
+      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n💳 Fee: ${birr(d.fee)} birr · Txn ${d.pay_txn || "—"} (match it with the screenshot and your telebirr SMS)\n\n${caption(rec, TA)}`,
         ikb([[{ text: "✅ Paid · Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }],
           [{ text: "💳 Payment not received", callback_data: `nopay:${uid}` }]]));
     }
@@ -355,7 +377,8 @@ async function review(env, q, act, uid, answer) {
   const status = act === "ok" ? "approved" : "rejected";
   const now = nowUtc();
   if (act === "ok") await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=?, date_utc=? WHERE uid=?").bind(status, now, now, uid).run();
-  else await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=? WHERE uid=?").bind(status, now, uid).run();
+  else await env.DB.prepare("UPDATE listings SET status=?, reviewed_utc=?, pay_status=? WHERE uid=?")
+    .bind(status, now, act === "nopay" ? "nopay" : null, uid).run();
   await answer("Done");
   await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text: q.message.text + `\n\n→ ${act === "nopay" ? "REJECTED (payment not received)" : status.toUpperCase()}` });
   const TS = await langById(env, r.seller_id);
