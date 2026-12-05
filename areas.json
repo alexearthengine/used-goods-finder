@@ -1,0 +1,872 @@
+[
+{
+"id": "bole",
+"en": "Bole",
+"am": "ቦሌ",
+"lat": 8.995,
+"lon": 38.788,
+"aliases": [
+"ቦሌ መድሃኒአለም",
+"ኤድና ሞል",
+"bole",
+"ቦሌ"
+]
+},
+{
+"id": "bole_bulbula",
+"en": "Bole Bulbula",
+"am": "ቦሌ ቡልቡላ",
+"lat": 8.95,
+"lon": 38.778,
+"aliases": [
+"bole bulbula",
+"ቦሌ ቡልቡላ",
+"bulbula",
+"ቡልቡላ"
+]
+},
+{
+"id": "bole_michael",
+"en": "Bole Michael",
+"am": "ቦሌ ሚካኤል",
+"lat": 8.975,
+"lon": 38.807,
+"aliases": [
+"bole michael",
+"ቦሌ ሚካኤል"
+]
+},
+{
+"id": "bole_24",
+"en": "Haya Arat (24)",
+"am": "ሀያ አራት",
+"lat": 9.003,
+"lon": 38.8,
+"aliases": [
+"haya arat (24)",
+"24 ኮንደ",
+"ሀያ አራት",
+"ሃያ አራት",
+"ቦሌ 24"
+]
+},
+{
+"id": "haya_hulet",
+"en": "Haya Hulet (22)",
+"am": "ሀያ ሁለት",
+"lat": 9.012,
+"lon": 38.786,
+"aliases": [
+"haya hulet (22)",
+"hayahulet",
+"22 ጎላጎል",
+"22 ማዞሪያ",
+"ሃያ ሁለት",
+"ሀያ ሁለት",
+"22"
+]
+},
+{
+"id": "dembel",
+"en": "Dembel",
+"am": "ደምበል",
+"lat": 8.998,
+"lon": 38.783,
+"aliases": [
+"dembel",
+"ደምበል"
+]
+},
+{
+"id": "atlas",
+"en": "Atlas",
+"am": "አትላስ",
+"lat": 9.0,
+"lon": 38.779,
+"aliases": [
+"atlas",
+"አትላስ"
+]
+},
+{
+"id": "olympia",
+"en": "Olympia",
+"am": "ኦሎምፒያ",
+"lat": 9.004,
+"lon": 38.77,
+"aliases": [
+"olympia",
+"ኦሎምፒያ"
+]
+},
+{
+"id": "meskel_flower",
+"en": "Meskel Flower",
+"am": "መስቀል ፍላወር",
+"lat": 8.998,
+"lon": 38.765,
+"aliases": [
+"meskel flower",
+"መስቀል ፍላወር",
+"መስቀል ፍላዎር"
+]
+},
+{
+"id": "gotera",
+"en": "Gotera",
+"am": "ጎተራ",
+"lat": 8.99,
+"lon": 38.766,
+"aliases": [
+"gotera",
+"ጎተራ"
+]
+},
+{
+"id": "stadium",
+"en": "Stadium",
+"am": "ስቴዲየም",
+"lat": 9.012,
+"lon": 38.757,
+"aliases": [
+"stadium",
+"ስታዲየም",
+"ስቴዲየም"
+]
+},
+{
+"id": "kazanchis",
+"en": "Kazanchis",
+"am": "ካዛንችስ",
+"lat": 9.017,
+"lon": 38.768,
+"aliases": [
+"kazanchis",
+"ካዛንችስ"
+]
+},
+{
+"id": "bambis",
+"en": "Bambis",
+"am": "ባምቢስ",
+"lat": 9.02,
+"lon": 38.77,
+"aliases": [
+"bambis",
+"ባምቢስ"
+]
+},
+{
+"id": "adwa_bridge",
+"en": "Adwa Bridge",
+"am": "አድዋ ድልድይ",
+"lat": 9.022,
+"lon": 38.766,
+"aliases": [
+"adwa bridge",
+"አድዋ ድልድይ"
+]
+},
+{
+"id": "mexico",
+"en": "Mexico",
+"am": "ሜክሲኮ",
+"lat": 9.01,
+"lon": 38.744,
+"aliases": [
+"mexico",
+"ሜክሲኮ"
+]
+},
+{
+"id": "sar_bet",
+"en": "Sar Bet",
+"am": "ሳር ቤት",
+"lat": 8.996,
+"lon": 38.746,
+"aliases": [
+"sar bet",
+"ሳር ቤት"
+]
+},
+{
+"id": "keira",
+"en": "Keira",
+"am": "ቄራ",
+"lat": 8.998,
+"lon": 38.752,
+"aliases": [
+"keira",
+"kera",
+"ቄራ"
+]
+},
+{
+"id": "gofa",
+"en": "Gofa",
+"am": "ጎፋ",
+"lat": 8.98,
+"lon": 38.752,
+"aliases": [
+"gofa",
+"ጎፋ"
+]
+},
+{
+"id": "lideta",
+"en": "Lideta",
+"am": "ልደታ",
+"lat": 9.015,
+"lon": 38.735,
+"aliases": [
+"lideta",
+"ልደታ"
+]
+},
+{
+"id": "tor_hailoch",
+"en": "Tor Hailoch",
+"am": "ጦር ኃይሎች",
+"lat": 9.012,
+"lon": 38.722,
+"aliases": [
+"tor hailoch",
+"ጦር ሃይሎች",
+"ጦር ኃይሎች",
+"ጦርሃይሎች"
+]
+},
+{
+"id": "piassa",
+"en": "Piassa",
+"am": "ፒያሳ",
+"lat": 9.035,
+"lon": 38.752,
+"aliases": [
+"piassa",
+"piazza",
+"ፒያሳ"
+]
+},
+{
+"id": "merkato",
+"en": "Merkato",
+"am": "መርካቶ",
+"lat": 9.033,
+"lon": 38.737,
+"aliases": [
+"merkato",
+"mercato",
+"መርካቶ"
+]
+},
+{
+"id": "arat_kilo",
+"en": "Arat Kilo",
+"am": "አራት ኪሎ",
+"lat": 9.034,
+"lon": 38.762,
+"aliases": [
+"arat kilo",
+"አራት ኪሎ",
+"4 kilo",
+"4 ኪሎ"
+]
+},
+{
+"id": "sidist_kilo",
+"en": "Sidist Kilo",
+"am": "ስድስት ኪሎ",
+"lat": 9.045,
+"lon": 38.76,
+"aliases": [
+"sidist kilo",
+"ስድስት ኪሎ",
+"6 kilo",
+"6 ኪሎ"
+]
+},
+{
+"id": "kebena",
+"en": "Kebena",
+"am": "ቀበና",
+"lat": 9.035,
+"lon": 38.778,
+"aliases": [
+"kebena",
+"ቀበና"
+]
+},
+{
+"id": "kechene",
+"en": "Kechene",
+"am": "ቀጨኔ",
+"lat": 9.055,
+"lon": 38.76,
+"aliases": [
+"kechene",
+"ቀጨኔ"
+]
+},
+{
+"id": "ferensay",
+"en": "Ferensay Legasion",
+"am": "ፈረንሳይ ለጋሲዮን",
+"lat": 9.055,
+"lon": 38.783,
+"aliases": [
+"ferensay legasion",
+"ፈረንሳይ ለጋሲዮን",
+"ferensay",
+"ፈረንሳይ"
+]
+},
+{
+"id": "shiro_meda",
+"en": "Shiro Meda",
+"am": "ሽሮ ሜዳ",
+"lat": 9.067,
+"lon": 38.76,
+"aliases": [
+"shiro meda",
+"ሽሮ ሜዳ"
+]
+},
+{
+"id": "wingate",
+"en": "Wingate",
+"am": "ዊንጌት",
+"lat": 9.073,
+"lon": 38.755,
+"aliases": [
+"wingate",
+"ዊንጌት"
+]
+},
+{
+"id": "gulele",
+"en": "Gulele",
+"am": "ጉለሌ",
+"lat": 9.063,
+"lon": 38.742,
+"aliases": [
+"gulele",
+"ጉለሌ"
+]
+},
+{
+"id": "shegole",
+"en": "Shegole",
+"am": "ሸጎሌ",
+"lat": 9.08,
+"lon": 38.735,
+"aliases": [
+"shegole",
+"ሸጎሌ"
+]
+},
+{
+"id": "addisu_gebeya",
+"en": "Addisu Gebeya",
+"am": "አዲሱ ገበያ",
+"lat": 9.058,
+"lon": 38.735,
+"aliases": [
+"addisu gebeya",
+"አዲሱ ገበያ"
+]
+},
+{
+"id": "asko",
+"en": "Asko",
+"am": "አስኮ",
+"lat": 9.055,
+"lon": 38.697,
+"aliases": [
+"asko",
+"አስኮ"
+]
+},
+{
+"id": "ashewa_meda",
+"en": "Ashewa Meda",
+"am": "አሸዋ ሜዳ",
+"lat": 9.07,
+"lon": 38.69,
+"aliases": [
+"ashewa meda",
+"አሸዋ ሜዳ"
+]
+},
+{
+"id": "burayu",
+"en": "Burayu",
+"am": "ቡራዩ",
+"lat": 9.075,
+"lon": 38.665,
+"aliases": [
+"burayu",
+"ቡራዩ"
+]
+},
+{
+"id": "kolfe",
+"en": "Kolfe",
+"am": "ኮልፌ",
+"lat": 9.025,
+"lon": 38.705,
+"aliases": [
+"kolfe",
+"ኮልፌ"
+]
+},
+{
+"id": "three_mazoria",
+"en": "3 Kuter Mazoria",
+"am": "3 ቁጥር ማዞሪያ",
+"lat": 9.028,
+"lon": 38.716,
+"aliases": [
+"3 kuter mazoria",
+"3 ቁጥር ማዞሪያ",
+"3 ቁጥር"
+]
+},
+{
+"id": "amanuel",
+"en": "Amanuel",
+"am": "አማኑኤል",
+"lat": 9.03,
+"lon": 38.725,
+"aliases": [
+"amanuel",
+"አማኑኤል"
+]
+},
+{
+"id": "autobus_tera",
+"en": "Autobus Tera",
+"am": "አውቶቡስ ተራ",
+"lat": 9.04,
+"lon": 38.728,
+"aliases": [
+"autobus tera",
+"አውቶቡስ ተራ"
+]
+},
+{
+"id": "bethel",
+"en": "Bethel",
+"am": "ቤተል",
+"lat": 9.005,
+"lon": 38.695,
+"aliases": [
+"bethel",
+"ቤተል"
+]
+},
+{
+"id": "alem_bank",
+"en": "Alem Bank",
+"am": "አለም ባንክ",
+"lat": 8.995,
+"lon": 38.68,
+"aliases": [
+"alem bank",
+"አለም ባንክ"
+]
+},
+{
+"id": "kara_kore",
+"en": "Kara Kore",
+"am": "ካራ ቆሬ",
+"lat": 8.973,
+"lon": 38.69,
+"aliases": [
+"kara kore",
+"ካራ ቆሬ"
+]
+},
+{
+"id": "ayer_tena",
+"en": "Ayer Tena",
+"am": "አየር ጤና",
+"lat": 8.985,
+"lon": 38.718,
+"aliases": [
+"ayer tena",
+"አየር ጤና"
+]
+},
+{
+"id": "anfo",
+"en": "Anfo",
+"am": "አንፎ",
+"lat": 8.997,
+"lon": 38.71,
+"aliases": [
+"anfo",
+"አንፎ"
+]
+},
+{
+"id": "jemo",
+"en": "Jemo",
+"am": "ጀሞ",
+"lat": 8.965,
+"lon": 38.707,
+"aliases": [
+"jemo",
+"ጀሞ"
+]
+},
+{
+"id": "lebu",
+"en": "Lebu",
+"am": "ለቡ",
+"lat": 8.958,
+"lon": 38.738,
+"aliases": [
+"lebu",
+"ለቡ"
+]
+},
+{
+"id": "mekanisa",
+"en": "Mekanisa",
+"am": "መካኒሳ",
+"lat": 8.985,
+"lon": 38.73,
+"aliases": [
+"mekanisa",
+"መካኒሳ"
+]
+},
+{
+"id": "old_airport",
+"en": "Old Airport",
+"am": "የድሮ ኤርፖርት",
+"lat": 8.99,
+"lon": 38.745,
+"aliases": [
+"old airport",
+"የድሮ ኤርፖርት"
+]
+},
+{
+"id": "saris",
+"en": "Saris",
+"am": "ሳሪስ",
+"lat": 8.957,
+"lon": 38.766,
+"aliases": [
+"saris",
+"ሳሪስ"
+]
+},
+{
+"id": "hana_mariam",
+"en": "Hana Mariam",
+"am": "ሃና ማርያም",
+"lat": 8.945,
+"lon": 38.755,
+"aliases": [
+"hana mariam",
+"ሃና ማርያም",
+"ሀና ማርያም"
+]
+},
+{
+"id": "kality",
+"en": "Kality",
+"am": "ቃሊቲ",
+"lat": 8.905,
+"lon": 38.775,
+"aliases": [
+"kaliti",
+"kality",
+"ቃሊቲ"
+]
+},
+{
+"id": "kilinto",
+"en": "Kilinto",
+"am": "ቂሊንጦ",
+"lat": 8.9,
+"lon": 38.8,
+"aliases": [
+"kilinto",
+"ቂሊንጦ"
+]
+},
+{
+"id": "akaki",
+"en": "Akaki",
+"am": "አቃቂ",
+"lat": 8.88,
+"lon": 38.785,
+"aliases": [
+"akaki",
+"አቃቂ"
+]
+},
+{
+"id": "tulu_dimtu",
+"en": "Tulu Dimtu",
+"am": "ቱሉ ዲምቱ",
+"lat": 8.89,
+"lon": 38.81,
+"aliases": [
+"tulu dimtu",
+"ቱሉ ዲምቱ"
+]
+},
+{
+"id": "koye_feche",
+"en": "Koye Feche",
+"am": "ኮየ ፈጨ",
+"lat": 8.9,
+"lon": 38.85,
+"aliases": [
+"koye feche",
+"ኮዬ ፈጬ",
+"ኮየ ፈጨ",
+"koye"
+]
+},
+{
+"id": "gerji",
+"en": "Gerji",
+"am": "ገርጂ",
+"lat": 8.998,
+"lon": 38.812,
+"aliases": [
+"gerji",
+"ገርጂ"
+]
+},
+{
+"id": "imperial",
+"en": "Imperial",
+"am": "ኢምፔሪያል",
+"lat": 9.0,
+"lon": 38.806,
+"aliases": [
+"imperial",
+"ኢምፔሪያል"
+]
+},
+{
+"id": "megenagna",
+"en": "Megenagna",
+"am": "መገናኛ",
+"lat": 9.02,
+"lon": 38.802,
+"aliases": [
+"megenagna",
+"መገናኛ"
+]
+},
+{
+"id": "shola",
+"en": "Shola",
+"am": "ሾላ",
+"lat": 9.028,
+"lon": 38.808,
+"aliases": [
+"shola",
+"ሾላ"
+]
+},
+{
+"id": "lem_hotel",
+"en": "Lem Hotel",
+"am": "ለም ሆቴል",
+"lat": 9.015,
+"lon": 38.815,
+"aliases": [
+"lem hotel",
+"ለም ሆቴል"
+]
+},
+{
+"id": "yeka",
+"en": "Yeka",
+"am": "የካ",
+"lat": 9.04,
+"lon": 38.795,
+"aliases": [
+"yeka",
+"የካ"
+]
+},
+{
+"id": "wesen",
+"en": "Wesen",
+"am": "ወሰን",
+"lat": 9.045,
+"lon": 38.806,
+"aliases": [
+"wesen",
+"ወሰን"
+]
+},
+{
+"id": "lamberet",
+"en": "Lamberet",
+"am": "ላምበረት",
+"lat": 9.04,
+"lon": 38.832,
+"aliases": [
+"lamberet",
+"ላምበረት"
+]
+},
+{
+"id": "kotebe",
+"en": "Kotebe",
+"am": "ኮተቤ",
+"lat": 9.04,
+"lon": 38.855,
+"aliases": [
+"kotebe",
+"ኮተቤ"
+]
+},
+{
+"id": "figa",
+"en": "Figa",
+"am": "ፊጋ",
+"lat": 9.01,
+"lon": 38.83,
+"aliases": [
+"figa",
+"ፊጋ"
+]
+},
+{
+"id": "jackros",
+"en": "Jackros",
+"am": "ጃክሮስ",
+"lat": 9.004,
+"lon": 38.835,
+"aliases": [
+"jackros",
+"ጃክሮስ"
+]
+},
+{
+"id": "cmc",
+"en": "CMC",
+"am": "ሲኤምሲ",
+"lat": 9.02,
+"lon": 38.84,
+"aliases": [
+"ሲኤምሲ",
+"cmc"
+]
+},
+{
+"id": "summit",
+"en": "Summit",
+"am": "ሰሚት",
+"lat": 9.0,
+"lon": 38.843,
+"aliases": [
+"summit",
+"ሰሚት"
+]
+},
+{
+"id": "goro",
+"en": "Goro",
+"am": "ጎሮ",
+"lat": 8.985,
+"lon": 38.84,
+"aliases": [
+"የረር ጎሮ",
+"goro",
+"ጎሮ"
+]
+},
+{
+"id": "ayat",
+"en": "Ayat",
+"am": "አያት",
+"lat": 9.03,
+"lon": 38.88,
+"aliases": [
+"ayat",
+"አያተ",
+"አያት"
+]
+},
+{
+"id": "tafo",
+"en": "Tafo",
+"am": "ጣፎ",
+"lat": 9.05,
+"lon": 38.905,
+"aliases": [
+"tafo",
+"ጣፎ"
+]
+},
+{
+"id": "arabsa",
+"en": "Arabsa",
+"am": "አራብሳ",
+"lat": 9.005,
+"lon": 38.905,
+"aliases": [
+"arabsa",
+"አራብሳ"
+]
+},
+{
+"id": "salite_mehret",
+"en": "Salite Mihret",
+"am": "ሰሊተ ምህረት",
+"lat": 9.024,
+"lon": 38.855,
+"aliases": [
+"salite mihret",
+"ሰሊተ ምህረት"
+]
+},
+{
+"id": "sebeta",
+"en": "Sebeta",
+"am": "ሰበታ",
+"lat": 8.92,
+"lon": 38.62,
+"aliases": [
+"sebeta",
+"ሰበታ"
+]
+},
+{
+"id": "bishoftu",
+"en": "Bishoftu",
+"am": "ቢሾፍቱ",
+"lat": 8.752,
+"lon": 38.986,
+"aliases": [
+"bishoftu",
+"ደብረዘይት",
+"ቢሾፍቱ"
+]
+},
+{
+"id": "adama",
+"en": "Adama",
+"am": "አዳማ",
+"lat": 8.54,
+"lon": 39.27,
+"aliases": [
+"adama",
+"ናዝሬት",
+"አዳማ"
+]
+}
+]
