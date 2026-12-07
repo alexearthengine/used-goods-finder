@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import configparser
 import csv
+import gzip
 import json
 import sys
 from datetime import datetime, timezone
@@ -170,6 +171,61 @@ async def fetch(channel, limit, since, media):
     print(f"New/updated: {len(rows)}  |  total stored: {len(ordered)}  |  {out}")
 
 
+ARCHIVE_KEYS = ("id", "date_utc", "text", "has_photo", "views", "grouped_id")
+
+
+async def backfill(channel, max_msgs):
+    """Walk the channel history backwards (text only) into data/<ch>/archive.jsonl.gz.
+    Resumable: each run continues below the oldest id already stored. Sets state['backfill_done'] at the start of the channel."""
+    channel = channel.replace("https://t.me/", "").lstrip("@").strip("/")
+    out = DATA / channel
+    out.mkdir(parents=True, exist_ok=True)
+    arc_f = out / "archive.jsonl.gz"
+    state_f = out / "state.json"
+    state = json.loads(state_f.read_text()) if state_f.exists() else {}
+    arch = {}
+    if arc_f.exists():
+        with gzip.open(arc_f, "rt", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    d = json.loads(line)
+                    arch[d["id"]] = d
+    recent_ids = []
+    jsonl = out / "messages.jsonl"
+    if jsonl.exists():
+        recent_ids = [json.loads(l)["id"] for l in jsonl.read_text(encoding="utf-8").splitlines() if l.strip()]
+    floor = min(list(arch) + recent_ids) if (arch or recent_ids) else 0
+    print(f"archive has {len(arch)}; continuing below id {floor}")
+
+    client = make_client()
+    await client.connect()
+    if not await client.is_user_authorized():
+        sys.exit("Not logged in.")
+    entity = await client.get_entity(channel)
+    n = seen = 0
+    async for m in client.iter_messages(entity, offset_id=floor or 0, limit=max_msgs, wait_time=1):
+        seen += 1
+        if m.action:
+            continue
+        r = msg_row(m, channel)
+        arch[m.id] = {k: r[k] for k in ARCHIVE_KEYS}
+        n += 1
+        if n % 2000 == 0:
+            print(f"  {n} older messages... (now at {r['date_utc'][:10]})", flush=True)
+    reached_start = seen < max_msgs  # the iterator ran out before the limit -> first post reached
+    await client.disconnect()
+
+    ordered = [arch[k] for k in sorted(arch)]
+    with gzip.open(arc_f, "wt", encoding="utf-8", compresslevel=9) as f:
+        for r in ordered:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    state["backfill_done"] = reached_start
+    if ordered:
+        state["archive_oldest_utc"] = ordered[0]["date_utc"]
+    state_f.write_text(json.dumps(state, indent=2))
+    print(f"backfilled {n} | archive total {len(ordered)} | oldest {state.get('archive_oldest_utc')} | done={reached_start}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -179,11 +235,15 @@ def main():
     c.add_argument("--limit", type=int, default=500)
     c.add_argument("--since", help="YYYY-MM-DD")
     c.add_argument("--media", action="store_true")
+    d = sub.add_parser("backfill"); d.add_argument("channel")
+    d.add_argument("--max", type=int, default=25000, help="older messages per run (resumable)")
     args = ap.parse_args()
     if args.cmd == "login-send":
         asyncio.run(login_send(args.phone))
     elif args.cmd == "login-code":
         asyncio.run(login_code(args.code, args.password))
+    elif args.cmd == "backfill":
+        asyncio.run(backfill(args.channel, args.max))
     else:
         asyncio.run(fetch(args.channel, args.limit, args.since, args.media))
 

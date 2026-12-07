@@ -19,6 +19,7 @@
 /data/ET_Creatives_Family/*
 !/data/ET_Creatives_Family/messages.jsonl
 !/data/ET_Creatives_Family/state.json
+!/data/ET_Creatives_Family/archive.jsonl.gz
 
 !/cloud/
 /cloud/bot/node_modules/
