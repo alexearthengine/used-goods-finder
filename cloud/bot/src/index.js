@@ -4,6 +4,7 @@
 import { S, CAT_IDS, SUB_EN } from "./strings.js";
 import { extrasApi, shareCard, sellerButtons, onExtraCallback, onEditPriceText, insights, isExpired } from "./extras.js";
 import { alertsApi, checkChannel, matchAndNotify, startAlert, listAlerts, onAlertText, onAlertCallback } from "./alerts.js";
+import { channelOn, channelUrl, postToChannel, updateChannelPost, expireChannelPosts, channelSetup, CLOSED } from "./channel.js";
 
 const MAX_PHOTOS = 5;
 const MAX_ACTIVE = 10;
@@ -34,6 +35,7 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(checkChannel(env).catch((e) => console.error("cron", e.stack || e)));
+    ctx.waitUntil(expireChannelPosts(env).catch((e) => console.error("cron channel", e.stack || e)));
   },
 };
 
@@ -51,7 +53,9 @@ export const ikb = (rows) => ({ inline_keyboard: rows });
 export const rkb = (rows) => ({ keyboard: rows, resize_keyboard: true, one_time_keyboard: true });
 const NO_KB = { remove_keyboard: true };
 // posting fee: FEE_PCT % of the price, rounded up to whole birr, at least FEE_MIN
-const feeFor = (env, price) => Math.max(+env.FEE_MIN || 10, Math.ceil(price * (+env.FEE_PCT || 1) / 100));
+// free launch period: no fee before FEE_FREE_UNTIL (YYYY-MM-DD, UTC)
+export const feeFree = (env) => !!env.FEE_FREE_UNTIL && new Date().toISOString().slice(0, 10) < env.FEE_FREE_UNTIL;
+const feeFor = (env, price) => feeFree(env) ? 0 : Math.max(+env.FEE_MIN || 10, Math.ceil(price * (+env.FEE_PCT || 1) / 100));
 const birr = (n) => Math.round(n).toLocaleString("en-US");
 // telebirr transaction number: 8–20 letters+digits (both present). Accepts a pasted SMS if it holds exactly one such token.
 function parseTxn(s) {
@@ -121,7 +125,8 @@ export const rowToListing = (r) => ({ ...r, phones: JSON.parse(r.phones), loc: r
   photo_ids: JSON.parse(r.photo_ids), photo_keys: JSON.parse(r.photo_keys) });
 export const mainMenu = (env, T) => ikb([[{ text: T.browse, web_app: { url: env.APP_URL } }],
   [{ text: T.sell, callback_data: "sell" }, { text: T.mine, callback_data: "mine" }],
-  [{ text: T.alerts_btn, callback_data: "alerts" }, { text: T.langbtn, callback_data: "lang" }]]);
+  [{ text: T.alerts_btn, callback_data: "alerts" }, { text: T.langbtn, callback_data: "lang" }],
+  ...(channelOn(env) ? [[{ text: T.channel_btn, url: channelUrl(env) }]] : [])]);
 
 // ---------------- update router ----------------
 async function handleUpdate(u, env, ctx) {
@@ -154,6 +159,7 @@ async function handleUpdate(u, env, ctx) {
     if (c === "/alerts") { await clearSession(env, user.id); return listAlerts(env, user, m.chat.id, T); }
     if (c === "/cancel") return cancel(env, user, m.chat.id, T);
     if (c === "/insights" && isAdmin(env, user.id)) return insights(env, m.chat.id);
+    if (c === "/channelsetup" && isAdmin(env, user.id)) return channelSetup(env, m.chat.id);
   }
 
   const s = await getSession(env, user.id);
@@ -227,7 +233,7 @@ async function handleUpdate(u, env, ctx) {
       await setSession(env, user.id, "CONFIRM", d);
       const first = await env.DB.prepare("SELECT file_id FROM pending_photos WHERE user_id=? ORDER BY msg_id LIMIT 1").bind(user.id).first();
       await send(env, chat, T.preview, NO_KB);
-      return tg(env, "sendPhoto", { chat_id: chat, photo: first.file_id, caption: caption(d, T, false) + T.fee_note.replace("{fee}", birr(d.fee)),
+      return tg(env, "sendPhoto", { chat_id: chat, photo: first.file_id, caption: caption(d, T, false) + (d.fee ? T.fee_note.replace("{fee}", birr(d.fee)) : T.fee_free.replace("{date}", env.FEE_FREE_UNTIL)),
         reply_markup: ikb([[{ text: T.submit, callback_data: "submit" }, { text: T.cancel_btn, callback_data: "cancel" }]]) });
     }
     case "PAY": {
@@ -300,8 +306,13 @@ async function onCallback(q, env, ctx) {
   if (data === "submit" && s.state === "CONFIRM") {
     await answer();
     d.fee = feeFor(env, d.price);
-    await setSession(env, user.id, "PAY", d);
     await tg(env, "editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: ikb([]) });
+    if (!d.fee) {  // launch period: no payment step
+      const c = await env.DB.prepare("UPDATE sessions SET state='SUBMITTING' WHERE user_id=? AND state='CONFIRM'").bind(user.id).run();
+      if (!c.meta.changes) return;
+      return submit(env, user, chat, d, T, ctx);
+    }
+    await setSession(env, user.id, "PAY", d);
     return send(env, chat, T.pay.replace("{fee}", birr(d.fee)).replace("{acct}", env.TELEBIRR_ACCOUNT),
       ikb([[{ text: T.cancel_btn, callback_data: "cancel" }]]));
   }
@@ -363,9 +374,12 @@ async function submit(env, user, chat, d, T, ctx) {
       if (rec.loc) await tg(env, "sendLocation", { chat_id: a, latitude: rec.loc[0], longitude: rec.loc[1] });
       const payCap = `💳 telebirr screenshot · U-${uid}\nExpected: ${birr(d.fee)} birr → ${env.TELEBIRR_ACCOUNT}\nTransaction no.: ${d.pay_txn || "—"}`;
       if (d.pay_file) await tg(env, d.pay_doc ? "sendDocument" : "sendPhoto", { chat_id: a, [d.pay_doc ? "document" : "photo"]: d.pay_file, caption: payCap });
-      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n💳 Fee: ${birr(d.fee)} birr · Txn ${d.pay_txn || "—"} (match it with the screenshot and your telebirr SMS)\n\n${caption(rec, TA)}`,
-        ikb([[{ text: "✅ Paid · Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }],
-          [{ text: "💳 Payment not received", callback_data: `nopay:${uid}` }]]));
+      const feeLine = d.fee ? `💳 Fee: ${birr(d.fee)} birr · Txn ${d.pay_txn || "—"} (match it with the screenshot and your telebirr SMS)` : "🎉 Free (launch period)";
+      const rows = d.fee
+        ? [[{ text: "✅ Paid · Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }],
+          [{ text: "💳 Payment not received", callback_data: `nopay:${uid}` }]]
+        : [[{ text: "✅ Approve", callback_data: `ok:${uid}` }, { text: "❌ Reject", callback_data: `no:${uid}` }]];
+      await send(env, a, `🆕 New listing for review / አዲስ እቃ ለግምገማ\nFrom: ${who} (id ${user.id})\n${feeLine}${channelOn(env) ? `\n📢 Approving also posts it to ${env.CHANNEL}` : ""}\n\n${caption(rec, TA)}`, ikb(rows));
     }
   })());
 }
@@ -382,7 +396,9 @@ async function review(env, q, act, uid, answer) {
   await answer("Done");
   await tg(env, "editMessageText", { chat_id: q.message.chat.id, message_id: q.message.message_id, text: q.message.text + `\n\n→ ${act === "nopay" ? "REJECTED (payment not received)" : status.toUpperCase()}` });
   const TS = await langById(env, r.seller_id);
-  await send(env, r.seller_id, TS[act === "ok" ? "approved" : act === "nopay" ? "rejected_pay" : "rejected"].replace("{id}", uid).replace("{item}", r.item),
+  const posted = act === "ok" ? await postToChannel(env, uid) : null;
+  await send(env, r.seller_id, TS[act === "ok" ? "approved" : act === "nopay" ? "rejected_pay" : "rejected"].replace("{id}", uid).replace("{item}", r.item)
+    + (posted ? TS.posted_ch.replace("{ch}", env.CHANNEL) : ""),
     act === "ok" ? mainMenu(env, TS) : undefined);
   if (act === "ok") {
     const fresh = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(uid).first();
@@ -406,6 +422,7 @@ async function sellerAction(env, q, act, uid, T, answer) {
   if (!r || (r.seller_id !== q.from.id && !isAdmin(env, q.from.id))) return answer(T.not_found, true);
   const status = act === "sold" ? "sold" : "deleted";
   await env.DB.prepare("UPDATE listings SET status=? WHERE uid=?").bind(status, uid).run();
+  await updateChannelPost(env, uid, act === "sold" ? CLOSED.sold : CLOSED.gone);
   await answer(T.updated);
   const text = caption(rowToListing({ ...r, status }), T);
   if (q.message.photo) await tg(env, "editMessageCaption", { chat_id: q.message.chat.id, message_id: q.message.message_id, caption: text });

@@ -1,0 +1,2 @@
+ALTER TABLE listings ADD COLUMN channel_msg_id INTEGER;
+ALTER TABLE listings ADD COLUMN channel_closed INTEGER NOT NULL DEFAULT 0;

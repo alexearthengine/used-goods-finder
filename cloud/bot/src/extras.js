@@ -2,6 +2,7 @@
 // share cards (/start item_<id>), seller price edits (price-drop alerts) and renewals.
 import { tg, send, ikb, setSession, clearSession, parsePrice, mainMenu, toPublic, rowToListing, caption, isAdmin, nowUtc } from "./index.js";
 import { verifyInitData, matchAndNotify } from "./alerts.js";
+import { updateChannelPost, postToChannel, CLOSED } from "./channel.js";
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type" };
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...CORS, ...extra } });
@@ -52,6 +53,7 @@ async function hide(env, id, reason) {
   await env.DB.prepare("INSERT OR IGNORE INTO hidden(listing_id,reason,ts) VALUES(?,?,?)").bind(id, reason, nowUtc()).run();
   const m = /^u(\d+)$/.exec(id);
   if (m && reason === "sold") await env.DB.prepare("UPDATE listings SET status='sold' WHERE uid=? AND status='approved'").bind(+m[1]).run();
+  if (m) await updateChannelPost(env, +m[1], reason === "sold" ? CLOSED.sold : CLOSED.gone);
 }
 
 async function tellAdmins(env, id, reason, user, soldCount) {
@@ -118,6 +120,10 @@ export async function onExtraCallback(env, q, T, answer) {
     const ageDays = (Date.now() - Date.parse(r.date_utc.replace(" ", "T") + "Z")) / 864e5;
     if (ageDays < RENEW_AFTER_DAYS) { await answer(T.renew_wait.replace("{d}", Math.ceil(RENEW_AFTER_DAYS - ageDays)), true); return true; }
     await env.DB.prepare("UPDATE listings SET date_utc=? WHERE uid=?").bind(nowUtc(), r.uid).run();
+    if (r.channel_closed) {  // expired channel post: post it again as new
+      await env.DB.prepare("UPDATE listings SET channel_msg_id=NULL, channel_closed=0 WHERE uid=?").bind(r.uid).run();
+      await postToChannel(env, r.uid);
+    }
     await answer(T.updated);
     await send(env, chat, T.renewed);
     return true;
@@ -145,6 +151,7 @@ export async function onEditPriceText(env, user, chat, T, s, text) {
   // a drop keeps the highest earlier price as "was"; a rise clears it
   const old = p < r.price ? Math.max(r.price, r.old_price || 0) : null;
   await env.DB.prepare("UPDATE listings SET price=?, old_price=? WHERE uid=?").bind(p, old, r.uid).run();
+  if (r.status === "approved") await updateChannelPost(env, r.uid);
   let msg = T.price_updated.replace("{p}", Math.round(p).toLocaleString("en-US"));
   if (old && r.status === "approved") {
     const fresh = await env.DB.prepare("SELECT * FROM listings WHERE uid=?").bind(r.uid).first();
