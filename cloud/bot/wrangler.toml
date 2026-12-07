@@ -12,7 +12,7 @@ TELEBIRR_ACCOUNT = "0945180818"
 FEE_PCT = "1"
 FEE_MIN = "10"
 FEE_FREE_UNTIL = "2027-01-06"   # no posting fee before this date (launch); then 1%, min 10 birr
-CHANNEL = ""   # e.g. "@UsedGoodsET"; the bot must be an admin there. Empty = channel features off
+CHANNEL = "@usedisgud"   # e.g. "@UsedGoodsET"; the bot must be an admin there. Empty = channel features off
 
 [[d1_databases]]
 binding = "DB"
