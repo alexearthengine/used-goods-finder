@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Used Goods Finder</title>
+<meta name="robots" content="noindex, nofollow">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="title-row">
+    <div>
+      <h1><span data-i18n="title">Used Goods Finder</span> <span class="am" data-i18n="titleAlt">ያገለገሉ እቃዎች</span></h1>
+      <p class="sub" id="meta" data-i18n="loading">Loading…</p>
+    </div>
+    <button class="lang" id="lang" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+      <span id="langTxt">አማ</span>
+    </button>
+  </div>
+  <div class="action-bar">
+    <a class="act primary" id="sell" href="https://t.me/UsedGoodsETBot?start=sell">
+      <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span class="lbl"><b data-i18n="sell">Sell an item</b><small data-i18n="sellSub">Photos · price · map</small></span>
+    </a>
+    <a class="act" id="mine" href="https://t.me/UsedGoodsETBot?start=mine">
+      <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+      <span class="lbl"><b data-i18n="mine">My listings</b><small data-i18n="mineSub">Edit · mark sold</small></span>
+    </a>
+  </div>
+  <label class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" data-i18n-ph="search" autocomplete="off" enterkeyhint="search">
+  </label>
+  <nav class="chips" id="cats" aria-label="Categories"></nav>
+  <div class="filters">
+    <select id="area" aria-label="Area"><option value="" data-i18n="allAreas">All areas</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="new">Newest</option>
+      <option value="price_asc">Price ↑</option>
+      <option value="price_desc">Price ↓</option>
+      <option value="disc">Biggest discount</option>
+      <option value="deal">Best deals</option>
+      <option value="views">Most viewed</option>
+      <option value="near">Nearest to me</option>
+    </select>
+    <button id="toggleMore" class="ghost" type="button" aria-expanded="false" data-i18n="priceBtn">Price</button>
+    <button id="viewBtn" class="ghost icon" type="button" aria-label="Map">
+      <svg id="icMap" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+      <svg id="icList" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </button>
+  </div>
+  <div class="more" id="more" hidden>
+    <input id="pmin" type="number" inputmode="numeric" data-i18n-ph="min">
+    <span>–</span>
+    <input id="pmax" type="number" inputmode="numeric" data-i18n-ph="max">
+    <label class="chk"><input id="discOnly" type="checkbox"> <span data-i18n="discOnly">Discounted only</span></label>
+  </div>
+</header>
+
+<main>
+  <div class="a2hs" id="a2hs" hidden>
+    <span data-i18n="a2hsText">Add to your home screen</span>
+    <button type="button" class="a2hs-add" id="a2hsAdd" data-i18n="a2hsBtn">Add</button>
+    <button type="button" class="a2hs-x" id="a2hsX" aria-label="Close">×</button>
+  </div>
+  <section class="recent" id="recent" hidden>
+    <h3 data-i18n="recent">Recently viewed</h3>
+    <div class="recent-row" id="recentRow"></div>
+  </section>
+  <div class="count-row">
+    <p class="count" id="count"></p>
+    <button class="bell" id="bell" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      <span data-i18n="bell">Alert me</span>
+    </button>
+  </div>
+  <section class="grid" id="grid"></section>
+  <div id="sentinel"></div>
+  <div class="mapwrap" id="mapwrap" hidden>
+    <div id="map"></div>
+    <p class="map-note" data-i18n="mapNote">Pins show approximate neighbourhoods</p>
+  </div>
+  <div class="empty" id="empty" hidden>
+    <p id="emptyTxt" data-i18n="empty">No items match.</p>
+    <button class="ghost" id="reset" type="button" data-i18n="reset">Clear filters</button>
+  </div>
+</main>
+
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<article class="sheet" id="sheet" hidden aria-modal="true" role="dialog">
+  <button class="close" id="close" type="button" aria-label="Close">×</button>
+  <div class="carousel" id="carousel"></div>
+  <div class="dots" id="dots"></div>
+  <div class="sheet-body">
+    <div class="price-row" id="dPrice"></div>
+    <p class="hint" id="dHint" hidden></p>
+    <h2 id="dItem"></h2>
+    <dl class="facts" id="dFacts"></dl>
+    <div class="contact" id="dContact"></div>
+    <div class="mini-actions">
+      <button type="button" id="dSave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.4 5 6.8 5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.4 0 5.8 3.3 4.3 6.8C19.5 16.4 12 21 12 21z"/></svg><span></span></button>
+      <button type="button" id="dShare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14"/></svg><span data-i18n="share">Share</span></button>
+      <button type="button" id="dReport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg><span data-i18n="report">Report</span></button>
+    </div>
+    <p class="note" data-i18n="warn"></p>
+  </div>
+</article>
+
+<div class="menu-bg" id="menuBg" hidden></div>
+<div class="menu" id="reportMenu" hidden role="dialog">
+  <h3 data-i18n="reportTitle">What's wrong with this item?</h3>
+  <button type="button" data-reason="sold" data-i18n="rSold">It's already sold</button>
+  <button type="button" data-reason="scam" data-i18n="rScam">Looks like a scam</button>
+  <button type="button" data-reason="wrong" data-i18n="rWrong">Wrong price or info</button>
+  <button type="button" class="cancel" id="menuCancel" data-i18n="cancel">Cancel</button>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <button class="close" id="vClose" type="button" aria-label="Close">×</button>
+  <div class="v-stage" id="vStage"><img id="vImg" alt=""></div>
+  <div class="v-count" id="vCount"></div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="i18n.js"></script>
+<script src="synonyms.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
